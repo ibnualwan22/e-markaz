@@ -3,113 +3,163 @@
 import { useState, useEffect } from "react";
 import { Alert, Toast } from "@/lib/swal";
 import { getPendaftaran, accPendaftaran, rejectPendaftaran, getAllPeriode } from "./actions";
-import { FaCheck, FaTimes, FaEye } from "react-icons/fa";
+import { FaCheck, FaTimes, FaEye, FaReceipt } from "react-icons/fa";
 import Swal from "sweetalert2";
 
+type PeriodeItem = {
+  id: string;
+  nama: string;
+  statusAktif: boolean;
+};
+
+type PendaftarItem = {
+  id: string;
+  namaLengkap: string;
+  jenisKelamin: string;
+  tempatLahir: string;
+  tanggalLahir: string | Date;
+  noWa: string;
+  email: string | null;
+  detailAlamat: string;
+  status: string;
+  kodeUnik: number;
+  totalBiaya: number;
+  buktiTransferUrl: string | null;
+  isDaftarUlang: boolean;
+  program: { nama: string; durasiBulan?: number } | null;
+  periode: { nama: string } | null;
+};
+
 export default function DataPendaftar() {
-  const [data, setData] = useState<any[]>([]);
+  const [data, setData] = useState<PendaftarItem[]>([]);
   const [filterStatus, setFilterStatus] = useState("SEMUA");
-  const [periodes, setPeriodes] = useState<any[]>([]);
+  const [filterTipe, setFilterTipe] = useState("SEMUA");
+  const [periodes, setPeriodes] = useState<PeriodeItem[]>([]);
   const [filterPeriode, setFilterPeriode] = useState<string>("");
+  const [previewBukti, setPreviewBukti] = useState<{ url: string; nama: string; total: number } | null>(null);
 
   const loadData = async (periodeId?: string) => {
-    const res = await getPendaftaran(periodeId || undefined);
-    setData(res);
+    const res = await getPendaftaran(periodeId);
+    setData(res as PendaftarItem[]);
   };
 
   useEffect(() => {
     getAllPeriode().then((p) => {
-      setPeriodes(p);
-      // Default ke periode aktif
-      const aktif = p.find((x: any) => x.statusAktif);
+      const list = p as PeriodeItem[];
+      setPeriodes(list);
+      const aktif = list.find((x) => x.statusAktif);
       const defaultId = aktif ? aktif.id : "";
       setFilterPeriode(defaultId);
       loadData(defaultId);
     });
   }, []);
 
-  const handleAcc = async (id: string, nama: string) => {
+  const handleAcc = async (item: PendaftarItem) => {
+    const buktiHtml = item.buktiTransferUrl
+      ? `<div class="mt-3"><p class="text-xs text-gray-400 mb-2">Bukti Transfer:</p><img src="${item.buktiTransferUrl}" alt="Bukti Transfer" class="max-h-56 mx-auto rounded-lg border border-gray-600" /></div>`
+      : `<p class="text-xs text-yellow-400 mt-2">⚠️ Tidak ada foto bukti transfer (data lama).</p>`;
+
     const confirm = await Alert.fire({
-      title: 'Validasi Pembayaran?',
-      text: `Anda yakin akan menerima pendaftaran ${nama}? Sistem akan membuat akun untuk santri.`,
-      icon: 'question',
+      title: item.isDaftarUlang ? "Verifikasi Daftar Ulang?" : "Verifikasi Pendaftaran Baru?",
+      html: `
+        <div class="text-sm text-gray-300 space-y-1">
+          <p>Santri: <b class="text-white">${item.namaLengkap}</b></p>
+          <p>Program: <b class="text-blue-400">${item.program?.nama}</b> (${item.program?.durasiBulan || 1} bulan)</p>
+          <p>Total: <b class="text-green-400">Rp ${item.totalBiaya.toLocaleString("id-ID")}</b></p>
+          ${buktiHtml}
+        </div>
+      `,
+      icon: "question",
       showCancelButton: true,
-      confirmButtonText: 'Ya, Terima'
+      confirmButtonText: item.isDaftarUlang ? "Ya, Aktifkan & Perpanjang" : "Ya, Terima & Aktifkan",
     });
-    
+
     if (confirm.isConfirmed) {
-      const res = await accPendaftaran(id);
+      const res = await accPendaftaran(item.id);
       if (res.success && res.credentials) {
         Swal.fire({
-          title: 'Akun Berhasil Dibuat!',
+          title: res.isDaftarUlang ? "Daftar Ulang Berhasil Diverifikasi!" : "Akun Santri Diaktifkan!",
           html: `
             <div class="text-left bg-gray-800 p-4 rounded-lg mt-4 border border-gray-600">
-              <p class="text-gray-300 text-sm mb-2">Salin kredensial berikut untuk dikirim ke santri:</p>
               <div class="mb-2"><span class="text-gray-400 w-24 inline-block">Username:</span> <b class="text-white text-lg">${res.credentials.username}</b></div>
-              <div><span class="text-gray-400 w-24 inline-block">Password:</span> <b class="text-green-400 text-lg">${res.credentials.password}</b></div>
+              <div><span class="text-gray-400 w-24 inline-block">Password:</span> <b class="text-green-400 text-sm">${res.credentials.password}</b></div>
             </div>
-            <p class="text-xs text-gray-500 mt-4">*Kedepannya ini akan dikirim via WA ke nomor santri</p>
           `,
-          icon: 'success',
-          confirmButtonText: 'Tutup',
-          background: '#1a1a1a',
-          color: '#e5e7eb'
+          icon: "success",
+          confirmButtonText: "Tutup",
+          background: "#1a1a1a",
+          color: "#e5e7eb",
         });
-        loadData();
+        loadData(filterPeriode);
       } else {
-        Alert.fire('Gagal', res.error, 'error');
+        Alert.fire("Gagal", res.error, "error");
       }
     }
   };
 
   const handleReject = async (id: string) => {
     const confirm = await Alert.fire({
-      title: 'Tolak Pendaftaran?',
+      title: "Tolak Pendaftaran?",
       text: "Data akan ditandai sebagai DITOLAK.",
-      icon: 'warning',
+      icon: "warning",
       showCancelButton: true,
-      confirmButtonText: 'Ya, Tolak',
-      confirmButtonColor: '#ef4444'
+      confirmButtonText: "Ya, Tolak",
+      confirmButtonColor: "#ef4444",
     });
-    
+
     if (confirm.isConfirmed) {
       const res = await rejectPendaftaran(id);
       if (res.success) {
-        Toast.fire({ icon: 'success', title: 'Pendaftaran ditolak' });
-        loadData();
+        Toast.fire({ icon: "success", title: "Pendaftaran ditolak" });
+        loadData(filterPeriode);
       } else {
-        Alert.fire('Gagal', res.error, 'error');
+        Alert.fire("Gagal", res.error, "error");
       }
     }
   };
-  
-  const showDetail = (item: any) => {
+
+  const showDetail = (item: PendaftarItem) => {
     Alert.fire({
-      title: 'Detail Pendaftaran',
+      title: "Detail Pendaftaran",
       html: `
         <div class="text-left space-y-2 text-sm mt-4">
+          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Tipe:</span> ${item.isDaftarUlang ? '<span class="text-purple-400 font-bold">Daftar Ulang / Lanjut Periode</span>' : "Pendaftar Baru"}</p>
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Kode Unik:</span> ${item.kodeUnik}</p>
-          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Total Transfer:</span> Rp ${item.totalBiaya.toLocaleString('id-ID')}</p>
+          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Total Transfer:</span> Rp ${item.totalBiaya.toLocaleString("id-ID")}</p>
           <hr class="border-gray-700 my-2" />
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block">No WA:</span> ${item.noWa}</p>
-          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Email:</span> ${item.email || '-'}</p>
+          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Email:</span> ${item.email || "-"}</p>
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Kelamin:</span> ${item.jenisKelamin}</p>
-          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">TTL:</span> ${item.tempatLahir}, ${new Date(item.tanggalLahir).toLocaleDateString('id-ID')}</p>
+          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">TTL:</span> ${item.tempatLahir}, ${new Date(item.tanggalLahir).toLocaleDateString("id-ID")}</p>
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block align-top">Alamat:</span> <span class="inline-block w-2/3">${item.detailAlamat}</span></p>
+          ${
+            item.buktiTransferUrl
+              ? `<hr class="border-gray-700 my-2" /><p class="text-gray-400 font-semibold mb-1">Bukti Transfer:</p><a href="${item.buktiTransferUrl}" target="_blank" rel="noopener noreferrer"><img src="${item.buktiTransferUrl}" class="max-h-64 rounded-lg border border-gray-600 mx-auto" /></a>`
+              : ""
+          }
         </div>
       `,
       showConfirmButton: true,
-      confirmButtonText: 'Tutup'
+      confirmButtonText: "Tutup",
     });
-  }
+  };
 
-  const filteredData = data.filter(item => filterStatus === "SEMUA" ? true : item.status === filterStatus);
+  const filteredData = data.filter((item) => {
+    const matchStatus = filterStatus === "SEMUA" ? true : item.status === filterStatus;
+    const matchTipe =
+      filterTipe === "SEMUA"
+        ? true
+        : filterTipe === "DAFTAR_ULANG"
+          ? Boolean(item.isDaftarUlang)
+          : !item.isDaftarUlang;
+    return matchStatus && matchTipe;
+  });
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
         <h1 className="text-2xl font-bold text-white">Data Pendaftar</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <select
             className="form-control w-auto"
             value={filterPeriode}
@@ -125,8 +175,17 @@ export default function DataPendaftar() {
               </option>
             ))}
           </select>
-          <select 
-            className="form-control w-auto" 
+          <select
+            className="form-control w-auto"
+            value={filterTipe}
+            onChange={(e) => setFilterTipe(e.target.value)}
+          >
+            <option value="SEMUA">Semua Tipe</option>
+            <option value="BARU">Santri Baru</option>
+            <option value="DAFTAR_ULANG">Daftar Ulang</option>
+          </select>
+          <select
+            className="form-control w-auto"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
           >
@@ -146,30 +205,66 @@ export default function DataPendaftar() {
               <th>Nama / Program</th>
               <th>Periode</th>
               <th>Kode Unik / Total</th>
+              <th>Bukti Transfer</th>
               <th>Status</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
             {filteredData.length === 0 ? (
-              <tr><td colSpan={6} className="text-center">Belum ada data pendaftar</td></tr>
+              <tr><td colSpan={7} className="text-center">Belum ada data pendaftar</td></tr>
             ) : filteredData.map((item, index) => (
               <tr key={item.id}>
                 <td>{index + 1}</td>
                 <td>
-                  <div className="font-semibold">{item.namaLengkap}</div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-white">{item.namaLengkap}</span>
+                    {item.isDaftarUlang ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                        Daftar Ulang
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                        Baru
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-blue-400 mt-1">{item.program?.nama}</div>
                 </td>
                 <td className="text-sm">{item.periode?.nama}</td>
                 <td>
                   <div className="text-yellow-500 font-bold">+{item.kodeUnik}</div>
-                  <div className="text-xs text-gray-400">Rp {item.totalBiaya.toLocaleString('id-ID')}</div>
+                  <div className="text-xs text-gray-400">Rp {item.totalBiaya.toLocaleString("id-ID")}</div>
                 </td>
                 <td>
-                  <span className={`badge ${
-                    item.status === 'MENUNGGU' ? 'badge-warning' : 
-                    item.status === 'DITERIMA' ? 'badge-success' : 'badge-danger'
-                  }`}>
+                  {item.buktiTransferUrl ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewBukti({
+                          url: item.buktiTransferUrl!,
+                          nama: item.namaLengkap,
+                          total: item.totalBiaya,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition"
+                    >
+                      <FaReceipt /> Lihat Bukti
+                    </button>
+                  ) : (
+                    <span className="text-xs text-gray-500">Belum ada</span>
+                  )}
+                </td>
+                <td>
+                  <span
+                    className={`badge ${
+                      item.status === "MENUNGGU"
+                        ? "badge-warning"
+                        : item.status === "DITERIMA"
+                          ? "badge-success"
+                          : "badge-danger"
+                    }`}
+                  >
                     {item.status}
                   </span>
                 </td>
@@ -180,7 +275,7 @@ export default function DataPendaftar() {
                     </button>
                     {item.status === "MENUNGGU" && (
                       <>
-                        <button onClick={() => handleAcc(item.id, item.namaLengkap)} className="p-2 text-green-400 hover:bg-green-400/10 rounded" title="Terima & Buat Akun">
+                        <button onClick={() => handleAcc(item)} className="p-2 text-green-400 hover:bg-green-400/10 rounded" title="Terima & Verifikasi">
                           <FaCheck />
                         </button>
                         <button onClick={() => handleReject(item.id)} className="p-2 text-red-400 hover:bg-red-400/10 rounded" title="Tolak">
@@ -195,6 +290,60 @@ export default function DataPendaftar() {
           </tbody>
         </table>
       </div>
+
+      {/* Modal Preview Bukti Transfer */}
+      {previewBukti && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setPreviewBukti(null)}
+        >
+          <div
+            className="bg-surface border border-border rounded-xl max-w-lg w-full p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h3 className="font-bold text-white">Bukti Transfer — {previewBukti.nama}</h3>
+                <p className="text-xs text-emerald-400">
+                  Total Tagihan: Rp {previewBukti.total.toLocaleString("id-ID")}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewBukti(null)}
+                className="text-gray-400 hover:text-white p-1"
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-auto flex justify-center bg-black/40 rounded-lg p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewBukti.url}
+                alt="Bukti Transfer"
+                className="max-w-full max-h-[65vh] object-contain rounded"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <a
+                href={previewBukti.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary text-sm"
+              >
+                Buka Tab Baru
+              </a>
+              <button
+                type="button"
+                onClick={() => setPreviewBukti(null)}
+                className="btn btn-primary text-sm"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

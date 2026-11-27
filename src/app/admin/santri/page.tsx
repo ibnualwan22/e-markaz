@@ -2,13 +2,58 @@
 
 import { useState, useEffect } from "react";
 import { getSantriGlobal, resetUserPassword, getPrograms, getPeriodes, downloadTemplate, importSantriData, updateSantriName, deleteSantri } from "./actions";
+import { getSantriDurationInfo } from "@/lib/santri-status";
 import { Alert } from "@/lib/swal";
 import { FaEye, FaArrowRight, FaKey, FaFileExcel, FaDownload, FaUpload, FaEdit, FaTrash } from "react-icons/fa";
 
+type OptionItem = { id: string; nama: string };
+
+type SantriItem = {
+  id: string;
+  isActive: boolean;
+  masaBerlaku: string | Date | null;
+  createdAt: string | Date;
+  user: {
+    id: string;
+    username: string;
+    pendaftarans?: {
+      id: string;
+      status: string;
+      nilaiAkumulatif: number | null;
+      isMusyarokah: boolean;
+      program: { nama: string } | null;
+      periode: { nama: string } | null;
+      kelas: { nama: string } | null;
+    }[];
+  } | null;
+  pendaftaran: {
+    id: string;
+    namaLengkap: string;
+    jenisKelamin: string;
+    tempatLahir: string;
+    tanggalLahir: string | Date | null;
+    noWa: string;
+    email: string | null;
+    detailAlamat: string;
+    program: { id: string; nama: string; durasiBulan?: number } | null;
+    periode: { id: string; nama: string } | null;
+    kelas?: {
+      nama: string;
+      pengajar: { namaLengkap: string | null; username: string } | null;
+    } | null;
+  };
+};
+
+type ImportResultItem = {
+  namaLengkap: string;
+  username: string;
+  password: string;
+};
+
 export default function DataSantri() {
-  const [data, setData] = useState<any[]>([]);
-  const [programs, setPrograms] = useState<any[]>([]);
-  const [periodes, setPeriodes] = useState<any[]>([]);
+  const [data, setData] = useState<SantriItem[]>([]);
+  const [programs, setPrograms] = useState<OptionItem[]>([]);
+  const [periodes, setPeriodes] = useState<OptionItem[]>([]);
   
   const [showImportModal, setShowImportModal] = useState(false);
   const [selProgramId, setSelProgramId] = useState("");
@@ -26,26 +71,45 @@ export default function DataSantri() {
     const matchSearch = !searchQuery || item.pendaftaran?.namaLengkap?.toLowerCase().includes(searchQuery.toLowerCase());
     const matchProgram = !filterProgramId || item.pendaftaran?.program?.id === filterProgramId;
     const matchPeriode = !filterPeriodeId || item.pendaftaran?.periode?.id === filterPeriodeId;
+    const dur = getSantriDurationInfo(item);
     const matchStatus =
       filterStatus === "SEMUA" ? true :
-      filterStatus === "AKTIF" ? item.isActive === true :
-      item.isActive !== true;
+      filterStatus === "AKTIF" ? dur.isEffectivelyActive :
+      !dur.isEffectivelyActive;
     return matchSearch && matchProgram && matchPeriode && matchStatus;
   });
 
   const loadData = async () => {
-    const res = await getSantriGlobal();
-    setData(res);
-    setPrograms(await getPrograms());
-    setPeriodes(await getPeriodes());
+    const [res, prog, per] = await Promise.all([
+      getSantriGlobal(),
+      getPrograms(),
+      getPeriodes(),
+    ]);
+    setData(res as SantriItem[]);
+    setPrograms(prog as OptionItem[]);
+    setPeriodes(per as OptionItem[]);
   };
 
   useEffect(() => {
-    loadData();
+    let ignore = false;
+    Promise.all([getSantriGlobal(), getPrograms(), getPeriodes()]).then(
+      ([res, prog, per]) => {
+        if (ignore) return;
+        setData(res as SantriItem[]);
+        setPrograms(prog as OptionItem[]);
+        setPeriodes(per as OptionItem[]);
+      },
+    );
+    return () => {
+      ignore = true;
+    };
   }, []);
   
-  const showDetail = (item: any) => {
+  const showDetail = (item: SantriItem) => {
     const tgl = item.pendaftaran.tanggalLahir ? new Date(item.pendaftaran.tanggalLahir).toLocaleDateString('id-ID', {day: '2-digit', month: 'long', year: 'numeric'}) : '-';
+    const riwayatHtml = (item.user?.pendaftarans || []).length > 0
+      ? `<hr class="border-gray-700 my-2" /><p class="font-bold text-gray-300 mb-1">Riwayat Program &amp; Periode (${item.user?.pendaftarans?.length}):</p><ul class="list-disc pl-5 text-xs space-y-1 text-gray-300">${(item.user?.pendaftarans || []).map((r) => `<li><b>${r.program?.nama || '-'}</b> — ${r.periode?.nama || '-'}${r.kelas?.nama ? ` (Kelas ${r.kelas.nama})` : ''} · <span class="text-blue-400">${r.status}</span>${r.nilaiAkumulatif !== null ? ` · Nilai: <b>${Math.round(r.nilaiAkumulatif)}</b>` : r.isMusyarokah ? ' · Musyarokah' : ''}</li>`).join('')}</ul>`
+      : '';
     Alert.fire({
       title: 'Profil Lengkap Santri',
       html: `
@@ -62,15 +126,17 @@ export default function DataSantri() {
           <hr class="border-gray-700 my-2" />
           <p><strong class="block text-gray-400 mb-1">Alamat Lengkap:</strong> ${item.pendaftaran.detailAlamat}</p>
           <hr class="border-gray-700 my-2" />
-          <p><strong class="w-1/3 inline-block text-gray-400">Program:</strong> <span class="text-blue-400">${item.pendaftaran.program?.nama}</span></p>
-          <p><strong class="w-1/3 inline-block text-gray-400">Periode:</strong> <span class="text-gray-300">${item.pendaftaran.periode?.nama}</span></p>
+          <p><strong class="w-1/3 inline-block text-gray-400">Program Terakhir:</strong> <span class="text-blue-400">${item.pendaftaran.program?.nama}</span></p>
+          <p><strong class="w-1/3 inline-block text-gray-400">Periode Terakhir:</strong> <span class="text-gray-300">${item.pendaftaran.periode?.nama}</span></p>
+          ${item.pendaftaran.kelas ? `<p><strong class="w-1/3 inline-block text-gray-400">Kelas:</strong> <span class="text-emerald-400">${item.pendaftaran.kelas.nama}</span></p>` : ''}
+          ${riwayatHtml}
         </div>
       `,
       confirmButtonText: 'Tutup'
     });
   };
 
-  const handleEditName = async (item: any) => {
+  const handleEditName = async (item: SantriItem) => {
     const confirm = await Alert.fire({
       title: 'Ubah Nama Santri',
       input: 'text',
@@ -92,7 +158,7 @@ export default function DataSantri() {
     }
   };
 
-  const handleDeleteSantri = async (item: any) => {
+  const handleDeleteSantri = async (item: SantriItem) => {
     const confirm = await Alert.fire({
       title: 'Hapus Santri Permanen?',
       html: `Ini akan menghapus seluruh rekaman kehadiran, pendaftaran, dan login untuk santri ini. <br/><br/>Ketik ulang nama <b>${item.pendaftaran.namaLengkap}</b> untuk melanjutkan:`,
@@ -115,10 +181,10 @@ export default function DataSantri() {
     }
   };
 
-  const handleLanjutPeriode = (id: string) => {
+  const handleLanjutPeriode = () => {
     Alert.fire({
-      title: 'Lanjut Periode?',
-      text: "Fitur ini akan segera hadir: Santri dapat melanjutkan pendaftaran program di periode berikutnya menggunakan akun yang sama.",
+      title: 'Lanjut Periode / Daftar Ulang',
+      text: "Santri dapat mengajukan Lanjut Program / Daftar Ulang langsung dari halaman utama Portal Santri, lalu diverifikasi di menu Data Pendaftar.",
       icon: 'info',
       confirmButtonText: 'Oke'
     });
@@ -160,12 +226,12 @@ export default function DataSantri() {
       link.href = `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${b64}`;
       link.download = "Template_Import_Santri.xlsx";
       link.click();
-    } catch(e) {
+    } catch {
       Alert.fire("Error", "Gagal mengunduh template.", "error");
     }
   };
 
-  const onSubmitImport = async (e: any) => {
+  const onSubmitImport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selProgramId || !selPeriodeId || !file) {
       return Alert.fire("Peringatan", "Harap pilih Program, Periode, dan unggah file Excel.", "warning");
@@ -180,7 +246,7 @@ export default function DataSantri() {
       setShowImportModal(false);
 
       if (res.success) {
-        const rowsHtml = (res.results || []).map((r: any) => `
+        const rowsHtml = ((res.results || []) as ImportResultItem[]).map((r) => `
           <tr><td class="border border-gray-600 px-2 py-1">${r.namaLengkap}</td><td class="border border-gray-600 px-2 py-1">${r.username}</td><td class="border border-gray-600 px-2 py-1 text-green-400 tracking-widest">${r.password}</td></tr>
         `).join("");
 
@@ -337,11 +403,24 @@ export default function DataSantri() {
                   <span className="badge badge-success lowercase">{item.user?.username}</span>
                 </td>
                 <td>
-                  {item.isActive ? (
-                    <span className="px-2 py-1 rounded-full text-xs font-semibold bg-green-500/20 text-green-400">Aktif</span>
-                  ) : (
-                    <span className="px-2 py-1 rounded-full text-xs font-semibold bg-red-500/20 text-red-400">Kedaluwarsa</span>
-                  )}
+                  {(() => {
+                    const dur = getSantriDurationInfo(item);
+                    return dur.isEffectivelyActive ? (
+                      <div>
+                        <span className="px-2 py-1 rounded-full text-xs font-semibold bg-green-500/20 text-green-400">Aktif</span>
+                        {item.masaBerlaku && (
+                          <div className="text-[11px] text-gray-400 mt-1">s.d. {dur.masaBerlakuFormatted}</div>
+                        )}
+                      </div>
+                    ) : (
+                      <div>
+                        <span className="px-2 py-1 rounded-full text-xs font-semibold bg-red-500/20 text-red-400">Kedaluwarsa</span>
+                        {item.masaBerlaku && (
+                          <div className="text-[11px] text-gray-500 mt-1">Berakhir {dur.masaBerlakuFormatted}</div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </td>
                 <td className="text-sm">
                   {item.pendaftaran?.program?.durasiBulan ? `${item.pendaftaran.program.durasiBulan} bulan` : "-"}
@@ -361,11 +440,11 @@ export default function DataSantri() {
                       <FaTrash />
                     </button>
                     {item.user?.id && (
-                      <button onClick={() => handleResetPassword(item.user.id, item.pendaftaran.namaLengkap)} className="p-2 text-yellow-500 hover:bg-yellow-500/10 rounded" title="Reset Password">
+                      <button onClick={() => handleResetPassword(item.user!.id, item.pendaftaran.namaLengkap)} className="p-2 text-yellow-500 hover:bg-yellow-500/10 rounded" title="Reset Password">
                         <FaKey />
                       </button>
                     )}
-                    <button onClick={() => handleLanjutPeriode(item.id)} className="p-2 text-purple-400 hover:bg-purple-400/10 rounded flex items-center gap-2 text-xs" title="Lanjut Periode">
+                    <button onClick={() => handleLanjutPeriode()} className="p-2 text-purple-400 hover:bg-purple-400/10 rounded flex items-center gap-2 text-xs" title="Lanjut Periode">
                       <FaArrowRight /> Lanjut
                     </button>
                   </div>

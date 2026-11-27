@@ -15,6 +15,8 @@ model User {
   roleId          String
   role            Role              @relation(fields: [roleId], references: [id])
   santri          Santri?
+  pendaftarans    Pendaftaran[]
+  kelasDiajar     Kelas[]           @relation("KelasPengajar")
   absensiPengajar AbsensiPengajar[] // Jika pengajar
   komentars       KomentarMateri[]
   annotations     Annotation[]      @relation("UserAnnotations")
@@ -51,13 +53,23 @@ model RolePermission {
 }
 
 model Periode {
-  id           String        @id @default(cuid())
-  nama         String
-  tanggalBuka  DateTime
-  tanggalTutup DateTime
-  statusAktif  Boolean       @default(false)
-  pendaftarans Pendaftaran[]
-  annotations  Annotation[]
+  id                String        @id @default(cuid())
+  nama              String
+  tanggalBuka       DateTime
+  tanggalTutup      DateTime
+  statusAktif       Boolean       @default(false) // Periode Belajar Aktif (Berjalan)
+  statusPendaftaran Boolean       @default(false) // Periode Pendaftaran Aktif (PPDB & Daftar Ulang)
+  angketAktif       Boolean       @default(false) // Aktifkan pengisian angket di Portal Santri
+  syahadahAktif     Boolean       @default(false) // Terbitkan syahadah untuk periode ini
+  periodeAwalArab   String?
+  periodeAkhirArab  String?
+  periodeAwalIndo   String?
+  periodeAkhirIndo  String?
+  tglCetakArab      String?
+  tglCetakIndo      String?
+  pendaftarans      Pendaftaran[]
+  kelasList         Kelas[]
+  annotations       Annotation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -66,14 +78,33 @@ model Periode {
 model Program {
   id           String        @id @default(cuid())
   nama         String
+  namaArab     String?
   harga        Int
   deskripsi    String?
   zoomUrl      String?
   durasiBulan  Int           @default(1)
   statusAktif  Boolean       @default(true)
   pendaftarans Pendaftaran[]
+  kelasList    Kelas[]
   materis      Materi[]
   sesiAbsensis SesiAbsensi[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Kelas {
+  id           String        @id @default(cuid())
+  nama         String
+  programId    String
+  program      Program       @relation(fields: [programId], references: [id], onDelete: Cascade)
+  periodeId    String
+  periode      Periode       @relation(fields: [periodeId], references: [id], onDelete: Cascade)
+  pengajarId   String?
+  pengajar     User?         @relation("KelasPengajar", fields: [pengajarId], references: [id], onDelete: SetNull)
+  jadwal       String?
+  zoomUrl      String?
+  pendaftarans Pendaftaran[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -103,8 +134,17 @@ model Pendaftaran {
   totalBiaya       Int      // harga + kodeUnik
   username         String?  @unique
   passwordHash     String?
+  buktiTransferUrl String?
+  isDaftarUlang    Boolean  @default(false)
+  userId           String?
+  user             User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  nilaiAkumulatif  Float?
+  isMusyarokah     Boolean  @default(false)
+  kelasId          String?
+  kelas            Kelas?   @relation(fields: [kelasId], references: [id], onDelete: SetNull)
   
   santri           Santri?
+  angketRespon     AngketRespon?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -122,6 +162,7 @@ model Santri {
   masaBerlaku   DateTime?
 
   absensiSantri AbsensiSantri[]
+  angketRespons AngketRespon[]
   
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -264,4 +305,51 @@ model Bookmark {
 model SsoConsumedToken {
   jti        String   @id
   consumedAt DateTime @default(now())
+}
+
+// Form Builder Angket ala Google Form (syarat wajib membuka syahadah santri)
+model AngketPertanyaan {
+  id        String   @id @default(cuid())
+  judul     String
+  deskripsi String?
+  tipe      String   // SHORT_TEXT | LONG_TEXT | RADIO | CHECKBOX | DROPDOWN | RATING | IMAGE
+  opsi      Json?    // string[] untuk RADIO, CHECKBOX, DROPDOWN
+  wajib     Boolean  @default(true)
+  urutan    Int      @default(0)
+  aktif     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AngketRespon {
+  id            String      @id @default(cuid())
+  santriId      String
+  santri        Santri      @relation(fields: [santriId], references: [id], onDelete: Cascade)
+  pendaftaranId String      @unique
+  pendaftaran   Pendaftaran @relation(fields: [pendaftaranId], references: [id], onDelete: Cascade)
+  jawaban       Json
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+// Template Syahadah E-Markaz (F4 Landscape 330 x 215 mm)
+model SyahadahTemplate {
+  id               String   @id @default(cuid())
+  programKey       String   @unique // "GLOBAL" atau programId
+  backgroundUrl    String?
+  fieldPositions   Json?
+  tanggalTerbit    String?
+  terbitAktif      Boolean  @default(false)
+  wajibAngket      Boolean  @default(true)
+  jabatanKiri      String?
+  namaKiri         String?
+  jabatanKanan     String?
+  namaKanan        String?
+  jabatanMudirIndo String?
+  namaMudirIndo    String?
+  stempelUrl       String?
+  ttdKiriUrl       String?
+  ttdKananUrl      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }

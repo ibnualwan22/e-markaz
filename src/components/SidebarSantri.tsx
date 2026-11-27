@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { Alert } from "@/lib/swal";
-import { FaHome, FaFilePdf, FaClipboardList, FaSignOutAlt, FaBookOpen, FaBars, FaTimes, FaVideo } from "react-icons/fa";
+import { FaHome, FaFilePdf, FaClipboardList, FaSignOutAlt, FaBookOpen, FaBars, FaTimes, FaVideo, FaCertificate, FaRedo } from "react-icons/fa";
 import { useNavigationLoader } from "./NavigationLoader";
 
 export default function SidebarSantri() {
@@ -29,6 +29,8 @@ export default function SidebarSantri() {
 
   const navItems = [
     { name: "Dashboard Portal", href: "/portal", icon: <FaHome /> },
+    { name: "Syahadah & Angket", href: "/portal#syahadah-santri", icon: <FaCertificate /> },
+    { name: "Lanjut Periode", href: "/portal#daftar-ulang", icon: <FaRedo /> },
     { name: "Akses Materi PDF", href: "/portal/materi", icon: <FaFilePdf /> },
     { name: "Riwayat Absensi", href: "/portal/absensi", icon: <FaClipboardList /> },
     { name: "Rekap Kehadiran", href: "/portal/rekap", icon: <FaClipboardList /> },
@@ -39,19 +41,19 @@ export default function SidebarSantri() {
     <>
       <button 
         onClick={() => setIsOpen(!isOpen)} 
-        className="md:hidden fixed top-4 right-4 z-50 p-3 bg-primary text-white rounded-lg shadow-lg"
+        className="no-print md:hidden fixed top-4 right-4 z-50 p-3 bg-primary text-white rounded-lg shadow-lg"
       >
         {isOpen ? <FaTimes /> : <FaBars />}
       </button>
 
       {isOpen && (
         <div 
-          className="md:hidden fixed inset-0 bg-black/60 z-40 backdrop-blur-sm"
+          className="no-print md:hidden fixed inset-0 bg-black/60 z-40 backdrop-blur-sm"
           onClick={() => setIsOpen(false)}
         />
       )}
 
-      <div className={`w-64 bg-surface border-r border-border h-[100dvh] flex flex-col fixed left-0 top-0 text-gray-300 z-50 transition-transform duration-300 ${isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}>
+      <div className={`no-print w-64 bg-surface border-r border-border h-[100dvh] flex flex-col fixed left-0 top-0 text-gray-300 z-50 transition-transform duration-300 ${isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}>
       <div className="p-4 border-b border-border flex flex-col items-center justify-center bg-gradient-to-br from-blue-900/40 to-transparent shrink-0">
         <FaBookOpen className="text-3xl text-primary mb-2" />
         <h2 className="text-lg font-bold text-white uppercase tracking-widest text-center">Portal<br/>Santri</h2>

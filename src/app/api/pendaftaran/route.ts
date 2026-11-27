@@ -22,12 +22,17 @@ export async function POST(req: NextRequest) {
       periodeId,
       programId,
       username,
-      password
+      password,
+      buktiTransferUrl,
     } = body;
 
     // Validasi basic
     if (!namaLengkap || !periodeId || !programId || !username || !password) {
       return NextResponse.json({ error: "Data wajib belum lengkap (nama, periode, program, username, password)" }, { status: 400 });
+    }
+
+    if (!buktiTransferUrl || typeof buktiTransferUrl !== "string" || !buktiTransferUrl.trim()) {
+      return NextResponse.json({ error: "Bukti transfer wajib diunggah sebelum mengirim pendaftaran" }, { status: 400 });
     }
 
     if (password.length < 6) {
@@ -75,8 +80,17 @@ export async function POST(req: NextRequest) {
       santriRole = await prisma.role.create({ data: { name: 'Santri' } });
     }
 
-    // Transaksi: buat Pendaftaran + User + Santri (nonaktif, menunggu ACC)
+    // Transaksi: buat User + Pendaftaran (terhubung ke userId) + Santri (nonaktif, menunggu ACC)
     const result = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          username,
+          namaLengkap,
+          password: passwordHash,
+          roleId: santriRole!.id
+        }
+      });
+
       const pendaftaran = await tx.pendaftaran.create({
         data: {
           namaLengkap,
@@ -95,15 +109,10 @@ export async function POST(req: NextRequest) {
           kodeUnik,
           totalBiaya,
           username,
-          passwordHash
-        }
-      });
-
-      const user = await tx.user.create({
-        data: {
-          username,
-          password: passwordHash,
-          roleId: santriRole!.id
+          passwordHash,
+          buktiTransferUrl: buktiTransferUrl.trim(),
+          isDaftarUlang: false,
+          userId: user.id,
         }
       });
 
@@ -139,9 +148,9 @@ export async function POST(req: NextRequest) {
       message: "Pendaftaran berhasil. Silakan login untuk melihat info pembayaran."
     });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error pendaftaran: ", error);
-    if (error.code === "P2002") {
+    if ((error as { code?: string })?.code === "P2002") {
       return NextResponse.json({ error: "Username sudah digunakan, silakan pilih username lain" }, { status: 400 });
     }
     return NextResponse.json({ error: "Terjadi kesalahan sistem saat mendaftar" }, { status: 500 });

@@ -5,26 +5,23 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    // WIB timezone
-    const now = new Date();
+    // Hanya kembalikan periode yang secara eksplisit dibuka untuk pendaftaran (PPDB)
     const periodes = await prisma.periode.findMany({
-      where: {
-        tanggalBuka: { lte: now },
-        tanggalTutup: { gte: now }
-      },
-      orderBy: {
-        tanggalBuka: 'desc'
-      },
+      where: { statusPendaftaran: true },
+      orderBy: { tanggalBuka: "desc" },
       select: {
         id: true,
         nama: true,
         tanggalBuka: true,
-        tanggalTutup: true
-      }
+        tanggalTutup: true,
+      },
     });
-    
+
     return NextResponse.json(periodes);
-  } catch (error) {
-    return NextResponse.json({ error: "Gagal mengambil data periode" }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { error: "Gagal mengambil data periode pendaftaran" },
+      { status: 500 },
+    );
   }
 }

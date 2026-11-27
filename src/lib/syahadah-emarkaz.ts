@@ -1,0 +1,139 @@
+// Konfigurasi Syahadah Online E-Markaz (F4 Landscape 330 × 215 mm) + Angket + Format Nilai
+
+export const EMARKAZ_SYAHADAH_W_MM = 330;
+export const EMARKAZ_SYAHADAH_H_MM = 215;
+// 1mm = 3.7795275591 px (96 DPI)
+export const EMARKAZ_SYAHADAH_W_PX = Math.round(EMARKAZ_SYAHADAH_W_MM * 3.7795275591); // 1247
+export const EMARKAZ_SYAHADAH_H_PX = Math.round(EMARKAZ_SYAHADAH_H_MM * 3.7795275591); // 813
+
+export const ONLINE_LAYOUT_ELEMENT_KEYS = [
+  "paragrafPembuka",
+  "namaSantri",
+  "pengantarProgram",
+  "teksProgram",
+  "teksPeriode",
+  "rataRata",
+  "doaPenutup",
+  // Blok TTD Kiri (Mudir)
+  "jabatanKiri",
+  "stempelKiri",
+  "ttdKiri",
+  "namaKiri",
+  // Blok TTD Kanan (Aminah Manahij)
+  "jabatanKanan",
+  "ttdKanan",
+  "namaKanan",
+  // Lainnya
+  "tanggalCetak",
+  "qrCode",
+] as const;
+
+export type OnlineLayoutElementKey = (typeof ONLINE_LAYOUT_ELEMENT_KEYS)[number];
+
+export type OnlineElementOffset = {
+  offsetX: number; // mm
+  offsetY: number; // mm
+  fontSize?: number; // pt (khusus namaSantri atau teks lain)
+};
+
+export type OnlineLayoutData = Record<OnlineLayoutElementKey, OnlineElementOffset>;
+
+export const ONLINE_ELEMENT_LABELS: Record<OnlineLayoutElementKey, string> = {
+  paragrafPembuka: "Paragraf Pembuka",
+  namaSantri: "Nama Peserta",
+  pengantarProgram: "Pengantar Program",
+  teksProgram: "Nama Program",
+  teksPeriode: "Teks Periode",
+  rataRata: "Rata-rata Nilai",
+  doaPenutup: "Doa Penutup",
+  jabatanKiri: "Jabatan Kiri (Mudir)",
+  stempelKiri: "Stempel Kiri",
+  ttdKiri: "TTD Kiri",
+  namaKiri: "Nama Kiri",
+  jabatanKanan: "Jabatan Kanan",
+  ttdKanan: "TTD Kanan",
+  namaKanan: "Nama Kanan",
+  tanggalCetak: "Tanggal Cetak",
+  qrCode: "QR Code",
+};
+
+export const DEFAULT_SYAHADAH_META = {
+  backgroundUrl: "/images/syahadah-online.webp",
+  jabatanKiri: "الرئيس العام لمركز العربية",
+  namaKiri: "ريكو أندريان البكالوريوس",
+  jabatanKanan: "أمينة المناهج للتعليم عن بعد",
+  namaKanan: "إسما يونيا ساري",
+  jabatanMudirIndo: "Mudir Markaz Arabiyah",
+  namaMudirIndo: "Rico Andrian, S.Pd",
+  stempelUrl: "/images/stamp.png",
+  ttdKiriUrl: "/images/signature.png",
+  ttdKananUrl: "/images/signature.png",
+};
+
+export function getDefaultOnlineLayout(): OnlineLayoutData {
+  const layout: Partial<OnlineLayoutData> = {};
+  for (const key of ONLINE_LAYOUT_ELEMENT_KEYS) {
+    layout[key] = { offsetX: 0, offsetY: 0 };
+  }
+  layout.namaSantri = { offsetX: 0, offsetY: 0, fontSize: 32 };
+  return layout as OnlineLayoutData;
+}
+
+export function mergeOnlineLayout(
+  saved?: Partial<Record<string, Partial<OnlineElementOffset>>> | null,
+): OnlineLayoutData {
+  const base = getDefaultOnlineLayout();
+  if (!saved || typeof saved !== "object") return base;
+  for (const key of ONLINE_LAYOUT_ELEMENT_KEYS) {
+    const row = saved[key];
+    if (row && typeof row === "object") {
+      base[key] = {
+        ...base[key],
+        offsetX: typeof row.offsetX === "number" ? row.offsetX : base[key].offsetX,
+        offsetY: typeof row.offsetY === "number" ? row.offsetY : base[key].offsetY,
+        ...(typeof row.fontSize === "number" ? { fontSize: row.fontSize } : {}),
+      };
+    }
+  }
+  return base;
+}
+
+const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
+
+export function convertToArabicNumerals(val: number | string): string {
+  return String(val).replace(/[0-9]/g, (d) => ARABIC_DIGITS[Number(d)] ?? d);
+}
+
+export function getPredikatNilai(nilai: number | null | undefined): {
+  indo: string;
+  arab: string;
+} {
+  if (nilai === null || nilai === undefined || Number.isNaN(nilai)) {
+    return { indo: "-", arab: "-" };
+  }
+  const n = Math.round(nilai);
+  if (n >= 90) return { indo: "Mumtaz (Sangat Baik)", arab: "ممتاز" };
+  if (n >= 80) return { indo: "Jayyid Jiddan (Baik Sekali)", arab: "جيد جداً" };
+  if (n >= 70) return { indo: "Jayyid (Baik)", arab: "جيد" };
+  if (n >= 60) return { indo: "Maqbul (Cukup)", arab: "مقبول" };
+  return { indo: "Musyarokah (Keikutsertaan)", arab: "مشاركة" };
+}
+
+export type AngketTipe =
+  | "SHORT_TEXT"
+  | "LONG_TEXT"
+  | "RADIO"
+  | "CHECKBOX"
+  | "DROPDOWN"
+  | "RATING"
+  | "IMAGE";
+
+export const ANGKET_TIPE_OPTIONS: { value: AngketTipe; label: string }[] = [
+  { value: "SHORT_TEXT", label: "Jawaban Singkat (Teks)" },
+  { value: "LONG_TEXT", label: "Paragraf (Teks Panjang)" },
+  { value: "RADIO", label: "Pilihan Ganda (Pilih 1)" },
+  { value: "CHECKBOX", label: "Kotak Centang (Pilih Banyak)" },
+  { value: "DROPDOWN", label: "Dropdown" },
+  { value: "RATING", label: "Rating Bintang (1–5)" },
+  { value: "IMAGE", label: "Upload Gambar / Foto" },
+];

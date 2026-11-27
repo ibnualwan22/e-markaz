@@ -10,12 +10,28 @@ export async function getSantriGlobal() {
         pendaftaran: {
           include: {
             program: true,
-            periode: true
-          }
+            periode: true,
+            kelas: {
+              include: {
+                pengajar: { select: { namaLengkap: true, username: true } },
+              },
+            },
+          },
         },
-        user: true
+        user: {
+          include: {
+            pendaftarans: {
+              include: {
+                program: { select: { nama: true } },
+                periode: { select: { nama: true } },
+                kelas: { select: { nama: true } },
+              },
+              orderBy: { createdAt: "desc" },
+            },
+          },
+        },
       },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: "desc" },
     });
   } catch (error) {
     console.error(error);
@@ -59,7 +75,7 @@ export async function getPrograms() {
 }
 
 export async function getPeriodes() {
-  return await prisma.periode.findMany({ where: { statusAktif: true } });
+  return await prisma.periode.findMany({ orderBy: { createdAt: "desc" } });
 }
 
 import * as xlsx from "xlsx";

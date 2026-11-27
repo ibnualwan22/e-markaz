@@ -40,9 +40,11 @@ export default function Pendaftaran() {
     programId: "",
     username: "",
     password: "",
+    buktiTransferUrl: "",
   });
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isUploadingBukti, setIsUploadingBukti] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const fieldClass = (name: string) => `form-control ${errors[name] ? "form-control-error" : ""}`;
@@ -54,7 +56,7 @@ export default function Pendaftaran() {
       try {
         const parsed = JSON.parse(cached);
         setFormData(parsed);
-      } catch (e) {}
+      } catch {}
     }
 
     fetch("/api/pendaftaran/periode").then(r => r.json()).then(data => {
@@ -127,7 +129,43 @@ export default function Pendaftaran() {
     if (!f.kotaId) e.kotaId = "Kabupaten/Kota wajib dipilih";
     if (!f.kecamatanId) e.kecamatanId = "Kecamatan wajib dipilih";
     if (!f.detailAlamat.trim()) e.detailAlamat = "Detail alamat wajib diisi";
+    if (!f.buktiTransferUrl) e.buktiTransferUrl = "Bukti transfer wajib diunggah";
     return e;
+  };
+
+  const handleUploadBukti = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setErrors((prev) => ({ ...prev, buktiTransferUrl: "File harus berupa gambar (JPG/PNG/WebP)" }));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrors((prev) => ({ ...prev, buktiTransferUrl: "Ukuran file maksimal 5 MB" }));
+      return;
+    }
+    setIsUploadingBukti(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error || "Gagal upload bukti transfer");
+      setFormData((prev) => ({ ...prev, buktiTransferUrl: data.url }));
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next.buktiTransferUrl;
+        return next;
+      });
+    } catch (err: unknown) {
+      setErrors((prev) => ({
+        ...prev,
+        buktiTransferUrl: err instanceof Error ? err.message : "Gagal mengupload bukti transfer",
+      }));
+    } finally {
+      setIsUploadingBukti(false);
+      e.target.value = "";
+    }
   };
 
   const fokusKeField = (name: string) => {
@@ -157,23 +195,21 @@ export default function Pendaftaran() {
       const data = await res.json();
 
       if (res.ok) {
+        localStorage.removeItem("emarkaz_form_cache");
         Alert.fire({
           icon: 'success',
-          title: 'Pendaftaran Berhasil!',
+          title: 'Pendaftaran & Bukti Transfer Terkirim!',
           html: `
             <div class="text-left mt-4 border-t border-gray-700 pt-4">
-              <p>Mohon segera lakukan pembayaran ke Rekening BRI no: <b>0555-0100-1126-567</b> a.n. Markaz Arabiyah</p>
+              <p>Terima kasih! Data pendaftaran dan bukti transfer Anda telah kami terima untuk diverifikasi admin.</p>
               <br/>
-              <p>Total tagihan: <b class="text-xl text-blue-500">Rp ${data.data.totalBiaya.toLocaleString('id-ID')}</b></p>
-              <p class="text-sm text-yellow-500">Penting: Transfer nominal HINGGA 3 DIGIT TERAKHIR sesuai total di atas agar validasi cepat.</p>
-              <br/>
-              <p>Detail pembayaran juga telah dikirim ke WhatsApp Anda.</p>
-              <p class="text-sm text-gray-400 mt-2">Gunakan username dan password yang Anda buat untuk login di portal santri setelah pembayaran divalidasi admin.</p>
+              <p>Total biaya tercatat: <b class="text-xl text-blue-500">Rp ${data.data.totalBiaya.toLocaleString('id-ID')}</b> (kode unik ${data.data.kodeUnik})</p>
+              <p class="text-sm text-gray-400 mt-3">Gunakan username dan password yang Anda buat untuk login di portal santri dan memantau status verifikasi.</p>
             </div>
           `,
-          confirmButtonText: 'Kembali Ke Beranda',
+          confirmButtonText: 'Login Portal Santri',
         }).then(() => {
-          router.push('/');
+          router.push('/santri/login');
         });
       } else {
         // Error yang terkait field tertentu ditampilkan di bawah field-nya, bukan popup
@@ -190,7 +226,7 @@ export default function Pendaftaran() {
           Alert.fire('Gagal', data.error || 'Terjadi kesalahan sistem', 'error');
         }
       }
-    } catch (error) {
+    } catch {
       Alert.fire('Oops...', 'Terjadi masalah pada jaringan. Silakan coba lagi.', 'error');
     } finally {
       setIsLoading(false);
@@ -356,8 +392,62 @@ export default function Pendaftaran() {
             <FieldError message={errors.detailAlamat} />
           </div>
 
+          <div className="border-b border-gray-800 pb-4 mb-4 mt-8">
+            <h2 className="text-xl font-semibold text-blue-400">Pembayaran &amp; Bukti Transfer</h2>
+          </div>
+
+          <div className="bg-yellow-900/20 border border-yellow-700/50 rounded-lg p-5 space-y-3">
+            <p className="text-sm text-gray-300">
+              Silakan transfer biaya pendaftaran ke rekening berikut:
+            </p>
+            <div className="bg-black/30 rounded-lg p-3.5 text-sm space-y-1">
+              <p className="text-gray-400">Bank BRI: <b className="text-white text-base">0555-0100-1126-567</b></p>
+              <p className="text-gray-400">Atas Nama: <b className="text-white">Markaz Arabiyah</b></p>
+              {selectedProgram && (
+                <p className="text-yellow-400 font-semibold pt-1">
+                  Biaya Program {selectedProgram.nama}: Rp {selectedProgram.harga.toLocaleString("id-ID")}
+                </p>
+              )}
+            </div>
+
+            <div className="form-group mb-0 pt-2">
+              <label className="form-label">Upload Foto Bukti Transfer <span className="text-red-500">*</span></label>
+              <input
+                type="file"
+                name="buktiTransferUrl"
+                accept="image/*"
+                onChange={handleUploadBukti}
+                disabled={isUploadingBukti}
+                className="form-control file:bg-primary file:border-none file:px-4 file:py-1.5 file:rounded file:text-white file:cursor-pointer file:mr-4 file:text-sm"
+              />
+              {isUploadingBukti && <p className="text-xs text-blue-400 mt-1.5">Sedang mengunggah bukti transfer...</p>}
+              {formData.buktiTransferUrl && (
+                <div className="mt-3 flex items-center gap-4 bg-black/30 p-3 rounded-lg border border-green-700/50">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={formData.buktiTransferUrl}
+                    alt="Preview Bukti Transfer"
+                    className="w-20 h-20 object-cover rounded border border-gray-700"
+                  />
+                  <div className="text-xs">
+                    <p className="text-green-400 font-semibold">✓ Bukti transfer berhasil diunggah</p>
+                    <a
+                      href={formData.buktiTransferUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:underline mt-1 inline-block"
+                    >
+                      Lihat ukuran penuh
+                    </a>
+                  </div>
+                </div>
+              )}
+              <FieldError message={errors.buktiTransferUrl} />
+            </div>
+          </div>
+
           <div className="pt-6">
-            <button type="submit" disabled={isLoading} className="btn btn-primary w-full justify-center py-3 text-lg font-bold">
+            <button type="submit" disabled={isLoading || isUploadingBukti} className="btn btn-primary w-full justify-center py-3 text-lg font-bold">
               {isLoading ? "Mengirim Data..." : "Submit Pendaftaran"}
             </button>
           </div>

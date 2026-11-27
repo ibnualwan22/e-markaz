@@ -1,0 +1,1224 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Alert, Toast } from "@/lib/swal";
+import {
+  EMARKAZ_SYAHADAH_H_MM,
+  EMARKAZ_SYAHADAH_W_MM,
+  EMARKAZ_SYAHADAH_W_PX,
+  getPredikatNilai,
+  type AngketTipe,
+  type OnlineLayoutData,
+} from "@/lib/syahadah-emarkaz";
+import type { SantriDurationInfo } from "@/lib/santri-status";
+import SyahadahOnlineDocument, {
+  EMARKAZ_SYAHADAH_PRINT_CSS,
+  type SyahadahMetaConfig,
+  type SyahadahOnlineDocData,
+} from "@/components/SyahadahOnlineDocument";
+import {
+  downloadSyahadahAsPdf,
+  downloadSyahadahAsPng,
+} from "@/lib/syahadah-download";
+import {
+  FaRedo,
+  FaCertificate,
+  FaLock,
+  FaDownload,
+  FaFilePdf,
+  FaFileImage,
+  FaTimes,
+  FaStar,
+  FaCheckCircle,
+  FaClock,
+  FaClipboardCheck,
+  FaUpload,
+  FaExternalLinkAlt,
+  FaHistory,
+  FaChalkboardTeacher,
+  FaVideo,
+} from "react-icons/fa";
+
+export type PortalSyahadahItem = {
+  pendaftaranId: string;
+  namaLengkap: string;
+  programId: string;
+  programNama: string;
+  periodeNama: string;
+  angketAktif: boolean;
+  syahadahAktif: boolean;
+  wajibAngket: boolean;
+  sudahIsiAngket: boolean;
+  docData: SyahadahOnlineDocData;
+  layout: OnlineLayoutData;
+  meta: SyahadahMetaConfig;
+};
+
+export type PortalRiwayatItem = {
+  id: string;
+  programNama: string;
+  periodeNama: string;
+  status: string;
+  isDaftarUlang: boolean;
+  kelasNama: string | null;
+  pengajarNama: string | null;
+  jadwalKelas: string | null;
+  zoomUrl: string | null;
+  nilaiAkumulatif: number | null;
+  isMusyarokah: boolean;
+  createdAt: string;
+};
+
+export type PortalPertanyaan = {
+  id: string;
+  judul: string;
+  deskripsi: string | null;
+  tipe: AngketTipe;
+  opsi: string[] | null;
+  wajib: boolean;
+};
+
+export type PortalPendingDaftarUlang = {
+  id: string;
+  programNama: string;
+  periodeNama: string;
+  totalBiaya: number;
+  kodeUnik: number;
+  buktiTransferUrl: string | null;
+  createdAt: string;
+};
+
+export default function PortalActionHub({
+  durationInfo,
+  availablePeriodes,
+  hasAnyOpenPendaftaran,
+  activePrograms,
+  pendingDaftarUlang,
+  syahadahItems: initialSyahadahItems,
+  riwayatItems,
+  pertanyaanList,
+}: {
+  durationInfo: SantriDurationInfo;
+  availablePeriodes: { id: string; nama: string }[];
+  hasAnyOpenPendaftaran: boolean;
+  activePrograms: {
+    id: string;
+    nama: string;
+    harga: number;
+    deskripsi: string | null;
+    durasiBulan: number;
+  }[];
+  pendingDaftarUlang: PortalPendingDaftarUlang | null;
+  syahadahItems: PortalSyahadahItem[];
+  riwayatItems: PortalRiwayatItem[];
+  pertanyaanList: PortalPertanyaan[];
+}) {
+  const router = useRouter();
+  const [syahadahItems, setSyahadahItems] = useState(initialSyahadahItems);
+
+  // --- State Modal Daftar Ulang ---
+  const [showDaftarUlang, setShowDaftarUlang] = useState(false);
+  const [duPeriodeId, setDuPeriodeId] = useState(
+    availablePeriodes.length === 1 ? availablePeriodes[0].id : "",
+  );
+  const [duProgramId, setDuProgramId] = useState("");
+  const [duBuktiUrl, setDuBuktiUrl] = useState("");
+  const [duUploading, setDuUploading] = useState(false);
+  const [duSubmitting, setDuSubmitting] = useState(false);
+
+  // --- State Modal Angket ---
+  const [angketTarget, setAngketTarget] = useState<PortalSyahadahItem | null>(
+    null,
+  );
+  const [jawaban, setJawaban] = useState<
+    Record<string, string | number | string[]>
+  >({});
+  const [uploadingFieldId, setUploadingFieldId] = useState<string | null>(null);
+  const [submittingAngket, setSubmittingAngket] = useState(false);
+
+  // --- State Modal Preview / Download Syahadah ---
+  const [previewSyahadah, setPreviewSyahadah] =
+    useState<PortalSyahadahItem | null>(null);
+  const [downloadingType, setDownloadingType] = useState<"png" | "pdf" | null>(
+    null,
+  );
+  const [previewScale, setPreviewScale] = useState(0.5);
+  const previewWrapRef = useRef<HTMLDivElement>(null);
+  const syahadahDocRef = useRef<HTMLDivElement>(null);
+
+  const handleDownloadSyahadah = async (format: "png" | "pdf") => {
+    if (!previewSyahadah || !syahadahDocRef.current) return;
+    const targetNode =
+      (syahadahDocRef.current.querySelector(
+        "#syahadah-online-doc",
+      ) as HTMLElement | null) || syahadahDocRef.current;
+    const fileBase = `Syahadah-${previewSyahadah.namaLengkap}-${previewSyahadah.programNama}-${previewSyahadah.periodeNama}`;
+    setDownloadingType(format);
+    try {
+      if (format === "png") {
+        await downloadSyahadahAsPng(targetNode, fileBase);
+      } else {
+        await downloadSyahadahAsPdf(targetNode, fileBase);
+      }
+      Toast.fire({
+        icon: "success",
+        title: `Syahadah ${format.toUpperCase()} berhasil diunduh`,
+      });
+    } catch (err: unknown) {
+      Alert.fire(
+        "Gagal Download",
+        err instanceof Error ? err.message : "Gagal mengekspor syahadah",
+        "error",
+      );
+    } finally {
+      setDownloadingType(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!previewSyahadah) return;
+    const el = previewWrapRef.current;
+    if (!el) return;
+    const update = () => {
+      const avail = Math.max(240, el.clientWidth - 16);
+      setPreviewScale(Math.min(0.85, avail / EMARKAZ_SYAHADAH_W_PX));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [previewSyahadah]);
+
+  const selectedDuProgram = activePrograms.find((p) => p.id === duProgramId);
+
+  const handleUploadDuBukti = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      Alert.fire(
+        "Format Salah",
+        "File harus berupa gambar (JPG/PNG/WebP).",
+        "warning",
+      );
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      Alert.fire("File Terlalu Besar", "Ukuran gambar maksimal 5 MB.", "warning");
+      return;
+    }
+    setDuUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok || !data.url)
+        throw new Error(data.error || "Gagal upload bukti");
+      setDuBuktiUrl(data.url);
+    } catch (err: unknown) {
+      Alert.fire(
+        "Gagal Upload",
+        err instanceof Error ? err.message : "Gagal upload",
+        "error",
+      );
+    } finally {
+      setDuUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleSubmitDaftarUlang = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!duPeriodeId || !duProgramId) {
+      Alert.fire(
+        "Belum Lengkap",
+        "Pilih periode dan program terlebih dahulu.",
+        "warning",
+      );
+      return;
+    }
+    if (!duBuktiUrl) {
+      Alert.fire(
+        "Bukti Transfer Wajib",
+        "Mohon unggah foto bukti transfer terlebih dahulu.",
+        "warning",
+      );
+      return;
+    }
+    setDuSubmitting(true);
+    try {
+      const res = await fetch("/api/portal/daftar-ulang", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          periodeId: duPeriodeId,
+          programId: duProgramId,
+          buktiTransferUrl: duBuktiUrl,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok)
+        throw new Error(json.error || "Gagal mengirim pendaftaran ulang");
+      setShowDaftarUlang(false);
+      setDuProgramId("");
+      setDuBuktiUrl("");
+      await Alert.fire(
+        "Daftar Ulang Terkirim!",
+        "Bukti transfer Anda telah diterima dan sedang menunggu verifikasi admin.",
+        "success",
+      );
+      router.refresh();
+    } catch (err: unknown) {
+      Alert.fire(
+        "Gagal",
+        err instanceof Error ? err.message : "Terjadi kesalahan",
+        "error",
+      );
+    } finally {
+      setDuSubmitting(false);
+    }
+  };
+
+  const handleUploadAngketImage = async (
+    qId: string,
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      Alert.fire("Format Salah", "File harus berupa gambar.", "warning");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      Alert.fire("Terlalu Besar", "Ukuran gambar maksimal 5 MB.", "warning");
+      return;
+    }
+    setUploadingFieldId(qId);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok || !data.url)
+        throw new Error(data.error || "Gagal upload gambar");
+      setJawaban((prev) => ({ ...prev, [qId]: data.url }));
+    } catch (err: unknown) {
+      Alert.fire(
+        "Gagal Upload",
+        err instanceof Error ? err.message : "Gagal upload",
+        "error",
+      );
+    } finally {
+      setUploadingFieldId(null);
+      e.target.value = "";
+    }
+  };
+
+  const handleSubmitAngket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!angketTarget) return;
+
+    for (const q of pertanyaanList) {
+      if (!q.wajib) continue;
+      const val = jawaban[q.id];
+      if (q.tipe === "CHECKBOX" && (!Array.isArray(val) || val.length === 0)) {
+        Alert.fire(
+          "Wajib Diisi",
+          `Mohon pilih minimal 1 opsi untuk: "${q.judul}"`,
+          "warning",
+        );
+        return;
+      }
+      if (q.tipe === "RATING" && (!val || Number(val) < 1)) {
+        Alert.fire(
+          "Wajib Diisi",
+          `Mohon berikan rating untuk: "${q.judul}"`,
+          "warning",
+        );
+        return;
+      }
+      if (
+        q.tipe !== "CHECKBOX" &&
+        q.tipe !== "RATING" &&
+        (!val || String(val).trim() === "")
+      ) {
+        Alert.fire("Wajib Diisi", `Mohon lengkapi: "${q.judul}"`, "warning");
+        return;
+      }
+    }
+
+    setSubmittingAngket(true);
+    try {
+      const res = await fetch("/api/portal/angket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pendaftaranId: angketTarget.pendaftaranId,
+          jawaban,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Gagal mengirim angket");
+
+      const updatedItem: PortalSyahadahItem = {
+        ...angketTarget,
+        sudahIsiAngket: true,
+      };
+      setSyahadahItems((prev) =>
+        prev.map((it) =>
+          it.pendaftaranId === angketTarget.pendaftaranId ? updatedItem : it,
+        ),
+      );
+      setAngketTarget(null);
+      setJawaban({});
+      Toast.fire({
+        icon: "success",
+        title: updatedItem.syahadahAktif
+          ? "Terima kasih! Syahadah Anda kini terbuka."
+          : "Terima kasih! Angket Anda telah tercatat.",
+      });
+      if (updatedItem.syahadahAktif) {
+        setPreviewSyahadah(updatedItem);
+      }
+      router.refresh();
+    } catch (err: unknown) {
+      Alert.fire(
+        "Gagal",
+        err instanceof Error ? err.message : "Gagal mengirim angket",
+        "error",
+      );
+    } finally {
+      setSubmittingAngket(false);
+    }
+  };
+
+  const getQrUrl = (pendaftaranId: string) => {
+    if (typeof window !== "undefined") {
+      return `${window.location.origin}/verifikasi/${pendaftaranId}`;
+    }
+    return `/verifikasi/${pendaftaranId}`;
+  };
+
+  return (
+    <div className="space-y-6 mb-8">
+      <style>{EMARKAZ_SYAHADAH_PRINT_CSS}</style>
+
+      {/* 1. KARTU STATUS DURASI & LANJUT PERIODE / DAFTAR ULANG */}
+      <div
+        id="daftar-ulang"
+        className={`no-print card p-6 border ${
+          durationInfo.isEffectivelyActive
+            ? "border-emerald-500/30 bg-gradient-to-br from-emerald-950/30 to-surface"
+            : "border-red-500/40 bg-gradient-to-br from-red-950/30 to-surface"
+        }`}
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                  durationInfo.isEffectivelyActive
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                    : "bg-red-500/20 text-red-300 border border-red-500/30"
+                }`}
+              >
+                {durationInfo.isEffectivelyActive ? (
+                  <>
+                    <FaCheckCircle /> Status: Santri Aktif
+                  </>
+                ) : (
+                  <>
+                    <FaClock /> Status: Masa Aktif Berakhir / Nonaktif
+                  </>
+                )}
+              </span>
+              {durationInfo.masaBerlakuFormatted !== "-" && (
+                <span className="text-xs text-gray-300">
+                  Berlaku s.d.{" "}
+                  <strong className="text-white">
+                    {durationInfo.masaBerlakuFormatted}
+                  </strong>
+                  {durationInfo.sisaHari !== null && durationInfo.sisaHari >= 0
+                    ? ` (sisa ${durationInfo.sisaHari} hari)`
+                    : ""}
+                </span>
+              )}
+            </div>
+            <h3 className="text-lg font-bold text-white">
+              Lanjut Program / Daftar Ulang Periode Berikutnya
+            </h3>
+            <p className="text-sm text-gray-400">
+              {availablePeriodes.length > 0
+                ? `Periode pendaftaran baru dibuka: ${availablePeriodes.map((p) => p.nama).join(", ")}. Anda dapat melanjutkan program langsung tanpa membuat akun baru.`
+                : hasAnyOpenPendaftaran
+                  ? "Anda sudah terdaftar di seluruh periode pendaftaran yang sedang dibuka saat ini."
+                  : "Saat ini belum ada periode pendaftaran baru yang dibuka oleh admin."}
+            </p>
+          </div>
+
+          <div className="shrink-0">
+            {pendingDaftarUlang ? (
+              <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-yellow-500/20 border border-yellow-500/30 text-yellow-300 text-xs font-bold">
+                <FaClock /> Daftar Ulang Menunggu Verifikasi
+              </span>
+            ) : availablePeriodes.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDuPeriodeId(
+                    availablePeriodes.length === 1
+                      ? availablePeriodes[0].id
+                      : "",
+                  );
+                  setShowDaftarUlang(true);
+                }}
+                className="btn btn-primary inline-flex items-center gap-2 text-sm font-bold"
+              >
+                <FaRedo /> Lanjut ke{" "}
+                {availablePeriodes.length === 1
+                  ? availablePeriodes[0].nama
+                  : "Periode Baru"}
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gray-800/80 text-gray-400 text-xs font-semibold">
+                {hasAnyOpenPendaftaran
+                  ? "Sudah Terdaftar di Periode Aktif"
+                  : "Pendaftaran Belum Dibuka"}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {pendingDaftarUlang && (
+          <div className="mt-4 pt-4 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm bg-black/25 rounded-lg p-4">
+            <div className="space-y-1">
+              <p className="text-yellow-400 font-semibold">
+                Pengajuan Daftar Ulang Sedang Diverifikasi Admin
+              </p>
+              <p className="text-gray-300">
+                Program:{" "}
+                <strong className="text-white">
+                  {pendingDaftarUlang.programNama}
+                </strong>{" "}
+                · {pendingDaftarUlang.periodeNama}
+              </p>
+              <p className="text-xs text-gray-400">
+                Total tercatat: Rp{" "}
+                {pendingDaftarUlang.totalBiaya.toLocaleString("id-ID")} (kode
+                unik {pendingDaftarUlang.kodeUnik})
+              </p>
+            </div>
+            {pendingDaftarUlang.buktiTransferUrl && (
+              <a
+                href={pendingDaftarUlang.buktiTransferUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-blue-400 hover:underline font-semibold shrink-0"
+              >
+                Lihat Bukti Transfer Anda ↗
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 2. KARTU SYAHADAH & ANGKET (MUNCUL LANGSUNG DI HALAMAN UTAMA PORTAL) */}
+      <div
+        id="syahadah-santri"
+        className="no-print card p-6 border border-blue-500/30 bg-gradient-to-br from-blue-950/20 to-surface space-y-4"
+      >
+        <div className="flex items-center gap-3 border-b border-border pb-3">
+          <div className="p-2.5 rounded-lg bg-blue-500/20 text-blue-400 text-xl">
+            <FaCertificate />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold text-white">
+              Angket Evaluasi &amp; Syahadah Santri
+            </h3>
+            <p className="text-xs text-gray-400">
+              Isi angket evaluasi saat dibuka di akhir periode untuk membuka dan mengunduh Syahadah F4 Landscape Anda.
+            </p>
+          </div>
+        </div>
+
+        {syahadahItems.length === 0 ? (
+          <p className="text-sm text-gray-400">
+            Angket &amp; Syahadah akan muncul di sini setelah pendaftaran Anda diverifikasi oleh admin.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {syahadahItems.map((item) => {
+              const angketDibuka = item.angketAktif || item.syahadahAktif;
+              const perluAngket =
+                !item.sudahIsiAngket &&
+                pertanyaanList.length > 0 &&
+                (item.angketAktif || (item.syahadahAktif && item.wajibAngket));
+              const bisaBukaSyahadah =
+                item.syahadahAktif &&
+                (!item.wajibAngket ||
+                  item.sudahIsiAngket ||
+                  pertanyaanList.length === 0);
+
+              return (
+                <div
+                  key={item.pendaftaranId}
+                  className="rounded-xl border border-border bg-black/25 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-white">
+                        {item.programNama}
+                      </span>
+                      <span className="text-xs px-2.5 py-0.5 rounded-full bg-gray-800 text-gray-300">
+                        {item.periodeNama}
+                      </span>
+                      {item.sudahIsiAngket && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
+                          ✓ Angket Terisi
+                        </span>
+                      )}
+                    </div>
+
+                    {bisaBukaSyahadah ? (
+                      <p className="text-xs text-emerald-400 flex items-center gap-1.5">
+                        <FaCheckCircle /> Syahadah sudah terbuka &amp; siap diunduh (PDF / PNG)!
+                      </p>
+                    ) : perluAngket ? (
+                      <p className="text-xs text-amber-400 flex items-center gap-1.5">
+                        <FaLock />{" "}
+                        {item.syahadahAktif
+                          ? "Isi angket evaluasi sekarang untuk langsung membuka syahadah Anda."
+                          : "Angket evaluasi akhir periode sudah dibuka — silakan isi sekarang."}
+                      </p>
+                    ) : item.sudahIsiAngket && !item.syahadahAktif ? (
+                      <p className="text-xs text-sky-400">
+                        Terima kasih telah mengisi angket! Syahadah akan tampil otomatis setelah diterbitkan admin.
+                      </p>
+                    ) : !angketDibuka ? (
+                      <p className="text-xs text-gray-400">
+                        Angket &amp; Syahadah akan dibuka oleh admin pada akhir periode.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-gray-400">
+                        Syahadah belum diterbitkan oleh admin.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {perluAngket ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setJawaban({});
+                          setAngketTarget(item);
+                        }}
+                        className="btn bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-2"
+                      >
+                        <FaClipboardCheck />{" "}
+                        {item.syahadahAktif
+                          ? "Isi Angket & Buka Syahadah"
+                          : "Isi Angket Evaluasi"}
+                      </button>
+                    ) : bisaBukaSyahadah ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewSyahadah(item)}
+                          className="btn btn-primary text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <FaDownload /> Lihat &amp; Download Syahadah
+                        </button>
+                        <a
+                          href={`/verifikasi/${item.pendaftaranId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-secondary text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <FaExternalLinkAlt size={11} /> Verifikasi QR
+                        </a>
+                      </>
+                    ) : (
+                      <span className="px-3 py-1.5 rounded-lg bg-gray-800 text-gray-400 text-xs font-semibold">
+                        {item.sudahIsiAngket ? "Menunggu Terbit" : "Belum Dibuka"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 3. RIWAYAT PROGRAM & PERIODE (MULTI-PERIODE) */}
+      {riwayatItems.length > 0 && (
+        <div className="no-print card p-6 space-y-4">
+          <div className="flex items-center gap-2.5 border-b border-border pb-3">
+            <FaHistory className="text-primary text-lg" />
+            <div>
+              <h3 className="text-base font-bold text-white">
+                Riwayat Program &amp; Kelas Anda
+              </h3>
+              <p className="text-xs text-gray-400">
+                Rekam jejak seluruh periode, pembagian kelas, dan hasil evaluasi yang Anda ikuti di E-Markaz.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {riwayatItems.map((r) => {
+              const predikat = r.isMusyarokah
+                ? "Musyarokah"
+                : r.nilaiAkumulatif !== null
+                  ? `${Math.round(r.nilaiAkumulatif)} (${getPredikatNilai(r.nilaiAkumulatif).indo})`
+                  : null;
+              return (
+                <div
+                  key={r.id}
+                  className="rounded-xl border border-border bg-black/20 p-4 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-white text-sm">
+                        {r.programNama}
+                      </p>
+                      <p className="text-xs text-blue-400">{r.periodeNama}</p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        r.status === "DITERIMA"
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : r.status === "MENUNGGU"
+                            ? "bg-amber-500/20 text-amber-300"
+                            : "bg-red-500/20 text-red-300"
+                      }`}
+                    >
+                      {r.status}
+                    </span>
+                  </div>
+
+                  {r.kelasNama && (
+                    <div className="text-xs text-gray-300 space-y-1 pt-1 border-t border-border/60">
+                      <p className="flex items-center gap-1.5">
+                        <FaChalkboardTeacher className="text-primary" />
+                        <span>
+                          Kelas: <strong className="text-white">{r.kelasNama}</strong>
+                          {r.pengajarNama ? ` · ${r.pengajarNama}` : ""}
+                        </span>
+                      </p>
+                      {r.jadwalKelas && (
+                        <p className="text-gray-400">Jadwal: {r.jadwalKelas}</p>
+                      )}
+                      {r.zoomUrl && (
+                        <a
+                          href={r.zoomUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-sky-400 hover:underline font-semibold"
+                        >
+                          <FaVideo /> Masuk Zoom Kelas ↗
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {predikat && (
+                    <div className="text-xs pt-1 border-t border-border/60 text-emerald-300">
+                      Hasil Evaluasi: <strong>{predikat}</strong>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL FORM DAFTAR ULANG */}
+      {showDaftarUlang && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setShowDaftarUlang(false)}
+        >
+          <div
+            className="bg-surface border border-border rounded-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
+              <h2 className="text-lg font-bold text-white">
+                Formulir Lanjut Program / Daftar Ulang
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowDaftarUlang(false)}
+                className="text-gray-400 hover:text-white"
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitDaftarUlang} className="space-y-4">
+              <p className="text-xs text-gray-400">
+                Data diri Anda otomatis diambil dari akun santri. Hanya periode pendaftaran baru yang belum Anda ikuti yang ditampilkan di bawah.
+              </p>
+
+              <div className="form-group mb-0">
+                <label className="form-label">
+                  Periode Pendaftaran Aktif{" "}
+                  <span className="text-red-500">*</span>
+                </label>
+                {availablePeriodes.length === 1 ? (
+                  <div className="form-control bg-gray-800/60 text-green-400 font-semibold">
+                    {availablePeriodes[0].nama}
+                  </div>
+                ) : (
+                  <select
+                    value={duPeriodeId}
+                    onChange={(e) => setDuPeriodeId(e.target.value)}
+                    required
+                    className="form-control"
+                  >
+                    <option value="">-- Pilih Periode Baru --</option>
+                    {availablePeriodes.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nama}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="form-group mb-0">
+                <label className="form-label">
+                  Pilih Program <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={duProgramId}
+                  onChange={(e) => setDuProgramId(e.target.value)}
+                  required
+                  className="form-control"
+                >
+                  <option value="">-- Pilih Program --</option>
+                  {activePrograms.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nama} ({p.durasiBulan} bln) — Rp{" "}
+                      {p.harga.toLocaleString("id-ID")}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedDuProgram && (
+                <div className="bg-blue-900/20 border border-blue-800 rounded-lg p-3 text-xs text-blue-200 space-y-1">
+                  {selectedDuProgram.deskripsi && (
+                    <p>{selectedDuProgram.deskripsi}</p>
+                  )}
+                  <p className="font-bold text-white">
+                    Biaya: Rp {selectedDuProgram.harga.toLocaleString("id-ID")}{" "}
+                    · Durasi: {selectedDuProgram.durasiBulan} bulan
+                  </p>
+                </div>
+              )}
+
+              <div className="bg-yellow-900/20 border border-yellow-700/50 rounded-lg p-4 space-y-3 text-xs">
+                <p className="text-gray-300">
+                  Transfer ke <strong>Bank BRI 0555-0100-1126-567</strong> a.n.{" "}
+                  <strong>Markaz Arabiyah</strong>, lalu unggah bukti transfer di
+                  bawah ini:
+                </p>
+                <div>
+                  <label className="form-label text-xs">
+                    Foto Bukti Transfer <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadDuBukti}
+                    disabled={duUploading}
+                    className="form-control text-xs file:bg-primary file:border-none file:px-3 file:py-1 file:rounded file:text-white file:mr-3"
+                  />
+                  {duUploading && (
+                    <p className="text-blue-400 mt-1">
+                      Mengunggah bukti transfer...
+                    </p>
+                  )}
+                  {duBuktiUrl && (
+                    <div className="mt-2 flex items-center gap-3 bg-black/30 p-2 rounded border border-green-700/50">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={duBuktiUrl}
+                        alt="Bukti Transfer"
+                        className="w-16 h-16 object-cover rounded"
+                      />
+                      <span className="text-green-400 font-semibold">
+                        ✓ Bukti transfer siap dikirim
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setShowDaftarUlang(false)}
+                  className="btn btn-secondary text-sm"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={duSubmitting || duUploading}
+                  className="btn btn-primary text-sm font-bold"
+                >
+                  {duSubmitting ? "Mengirim..." : "Kirim Daftar Ulang"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL FORM ANGKET ALA GOOGLE FORM */}
+      {angketTarget && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setAngketTarget(null)}
+        >
+          <div
+            className="bg-surface border border-border rounded-xl max-w-2xl w-full p-6 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  Angket Evaluasi Santri
+                </h2>
+                <p className="text-xs text-gray-400">
+                  {angketTarget.programNama} · {angketTarget.periodeNama} —
+                  Selesaikan angket untuk membuka Syahadah Anda.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAngketTarget(null)}
+                className="text-gray-400 hover:text-white"
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitAngket} className="space-y-5">
+              {pertanyaanList.map((q, idx) => (
+                <div
+                  key={q.id}
+                  className="rounded-xl border border-border bg-black/25 p-4 space-y-2.5"
+                >
+                  <label className="block text-sm font-bold text-white">
+                    {idx + 1}. {q.judul}{" "}
+                    {q.wajib && <span className="text-red-500">*</span>}
+                  </label>
+                  {q.deskripsi && (
+                    <p className="text-xs text-gray-400">{q.deskripsi}</p>
+                  )}
+
+                  {q.tipe === "SHORT_TEXT" && (
+                    <input
+                      type="text"
+                      value={
+                        typeof jawaban[q.id] === "string"
+                          ? (jawaban[q.id] as string)
+                          : ""
+                      }
+                      onChange={(e) =>
+                        setJawaban((prev) => ({
+                          ...prev,
+                          [q.id]: e.target.value,
+                        }))
+                      }
+                      className="form-control text-sm"
+                      placeholder="Jawaban singkat Anda..."
+                    />
+                  )}
+
+                  {q.tipe === "LONG_TEXT" && (
+                    <textarea
+                      rows={3}
+                      value={
+                        typeof jawaban[q.id] === "string"
+                          ? (jawaban[q.id] as string)
+                          : ""
+                      }
+                      onChange={(e) =>
+                        setJawaban((prev) => ({
+                          ...prev,
+                          [q.id]: e.target.value,
+                        }))
+                      }
+                      className="form-control text-sm"
+                      placeholder="Tuliskan jawaban lengkap Anda..."
+                    />
+                  )}
+
+                  {q.tipe === "RADIO" && Array.isArray(q.opsi) && (
+                    <div className="space-y-2 pt-1">
+                      {q.opsi.map((opt, oi) => (
+                        <label
+                          key={oi}
+                          className="flex items-center gap-2.5 text-sm text-gray-200 cursor-pointer"
+                        >
+                          <input
+                            type="radio"
+                            name={`radio-${q.id}`}
+                            checked={jawaban[q.id] === opt}
+                            onChange={() =>
+                              setJawaban((prev) => ({ ...prev, [q.id]: opt }))
+                            }
+                            className="w-4 h-4"
+                          />
+                          <span>{opt}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+
+                  {q.tipe === "CHECKBOX" && Array.isArray(q.opsi) && (
+                    <div className="space-y-2 pt-1">
+                      {q.opsi.map((opt, oi) => {
+                        const rawVal = jawaban[q.id];
+                        const selected: string[] = Array.isArray(rawVal)
+                          ? rawVal
+                          : [];
+                        const isChecked = selected.includes(opt);
+                        return (
+                          <label
+                            key={oi}
+                            className="flex items-center gap-2.5 text-sm text-gray-200 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                const next = e.target.checked
+                                  ? [...selected, opt]
+                                  : selected.filter((x) => x !== opt);
+                                setJawaban((prev) => ({
+                                  ...prev,
+                                  [q.id]: next,
+                                }));
+                              }}
+                              className="w-4 h-4"
+                            />
+                            <span>{opt}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {q.tipe === "DROPDOWN" && Array.isArray(q.opsi) && (
+                    <select
+                      value={
+                        typeof jawaban[q.id] === "string"
+                          ? (jawaban[q.id] as string)
+                          : ""
+                      }
+                      onChange={(e) =>
+                        setJawaban((prev) => ({
+                          ...prev,
+                          [q.id]: e.target.value,
+                        }))
+                      }
+                      className="form-control text-sm"
+                    >
+                      <option value="">-- Pilih Jawaban --</option>
+                      {q.opsi.map((opt, oi) => (
+                        <option key={oi} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {q.tipe === "RATING" && (
+                    <div className="flex items-center gap-2 pt-1">
+                      {[1, 2, 3, 4, 5].map((star) => {
+                        const active = Number(jawaban[q.id] || 0) >= star;
+                        return (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() =>
+                              setJawaban((prev) => ({ ...prev, [q.id]: star }))
+                            }
+                            className={`text-2xl transition ${
+                              active
+                                ? "text-yellow-400 scale-110"
+                                : "text-gray-600 hover:text-yellow-300"
+                            }`}
+                          >
+                            <FaStar />
+                          </button>
+                        );
+                      })}
+                      {jawaban[q.id] ? (
+                        <span className="text-xs text-yellow-400 font-bold ml-2">
+                          {jawaban[q.id]} / 5
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
+
+                  {q.tipe === "IMAGE" && (
+                    <div className="space-y-2">
+                      <label className="btn btn-secondary inline-flex items-center gap-2 text-xs cursor-pointer">
+                        <FaUpload />{" "}
+                        {uploadingFieldId === q.id
+                          ? "Mengunggah..."
+                          : jawaban[q.id]
+                            ? "Ganti Foto"
+                            : "Upload Foto / Gambar"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          disabled={uploadingFieldId === q.id}
+                          onChange={(e) => handleUploadAngketImage(q.id, e)}
+                        />
+                      </label>
+                      {typeof jawaban[q.id] === "string" && jawaban[q.id] && (
+                        <div className="flex items-center gap-3 pt-1">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={jawaban[q.id] as string}
+                            alt="Upload Angket"
+                            className="w-20 h-20 object-cover rounded border border-gray-700"
+                          />
+                          <span className="text-xs text-emerald-400 font-semibold">
+                            ✓ Gambar berhasil diunggah
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              <div className="flex justify-end gap-2 pt-4 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setAngketTarget(null)}
+                  className="btn btn-secondary text-sm"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingAngket || Boolean(uploadingFieldId)}
+                  className="btn btn-primary text-sm font-bold"
+                >
+                  {submittingAngket ? "Mengirim..." : "Kirim Angket"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PREVIEW & CETAK SYAHADAH F4 LANDSCAPE */}
+      {previewSyahadah && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 print:p-0 print:bg-white print:static print:block"
+          onClick={() => setPreviewSyahadah(null)}
+        >
+          <div
+            className="bg-surface border border-border rounded-xl max-w-5xl w-full p-5 space-y-4 max-h-[95vh] overflow-y-auto print:border-0 print:p-0 print:max-w-none print:max-h-none print:bg-white print:overflow-visible"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  Syahadah — {previewSyahadah.programNama}
+                </h2>
+                <p className="text-xs text-gray-400">
+                  {previewSyahadah.namaLengkap} · {previewSyahadah.periodeNama}{" "}
+                  (F4 Landscape 330 × 215 mm)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`/verifikasi/${previewSyahadah.pendaftaranId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <FaExternalLinkAlt size={11} /> Verifikasi QR
+                </a>
+                <button
+                  type="button"
+                  disabled={Boolean(downloadingType)}
+                  onClick={() => handleDownloadSyahadah("png")}
+                  className="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <FaFileImage />{" "}
+                  {downloadingType === "png" ? "Menyiapkan PNG..." : "Download PNG"}
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(downloadingType)}
+                  onClick={() => handleDownloadSyahadah("pdf")}
+                  className="btn btn-primary text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <FaFilePdf />{" "}
+                  {downloadingType === "pdf" ? "Menyiapkan PDF..." : "Download PDF"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewSyahadah(null)}
+                  className="p-2 text-gray-400 hover:text-white"
+                >
+                  <FaTimes />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={previewWrapRef}
+              className="w-full overflow-x-auto flex justify-center print:overflow-visible print:block"
+            >
+              <div
+                style={{
+                  width: `${EMARKAZ_SYAHADAH_W_MM * previewScale}mm`,
+                  height: `${EMARKAZ_SYAHADAH_H_MM * previewScale}mm`,
+                }}
+                className="print:!w-auto print:!h-auto"
+              >
+                <div
+                  ref={syahadahDocRef}
+                  className="emarkaz-print-stage-wrap relative overflow-hidden bg-white shadow-2xl"
+                  style={{
+                    width: `${EMARKAZ_SYAHADAH_W_MM}mm`,
+                    height: `${EMARKAZ_SYAHADAH_H_MM}mm`,
+                    transform: `scale(${previewScale})`,
+                    transformOrigin: "top left",
+                  }}
+                >
+                  <SyahadahOnlineDocument
+                    data={previewSyahadah.docData}
+                    qrUrl={getQrUrl(previewSyahadah.pendaftaranId)}
+                    layout={previewSyahadah.layout}
+                    meta={previewSyahadah.meta}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
