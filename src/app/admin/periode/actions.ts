@@ -78,6 +78,7 @@ export async function savePeriode(
 
 export async function getActivateBelajarImpact(id: string) {
   const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const [target, currentActive, santriMasihBerlaku, santriKedaluwarsa, santriTarget] =
     await Promise.all([
       prisma.periode.findUnique({ where: { id }, select: { id: true, nama: true } }),
@@ -85,22 +86,23 @@ export async function getActivateBelajarImpact(id: string) {
         where: { statusAktif: true, id: { not: id } },
         select: { id: true, nama: true },
       }),
+      // Santri Private yang tetap aman & aktif saat periode berganti
       prisma.santri.count({
         where: {
           isActive: true,
-          pendaftaran: { periodeId: { not: id } },
-          OR: [{ masaBerlaku: null }, { masaBerlaku: { gt: now } }],
+          pendaftaran: { program: { isPrivate: true }, status: "DITERIMA" },
+          OR: [{ masaBerlaku: null }, { masaBerlaku: { gte: startOfToday } }],
         },
       }),
+      // Santri reguler dari periode lain yang akan dinonaktifkan mengikuti pergantian periode
       prisma.santri.count({
         where: {
           isActive: true,
-          pendaftaran: { periodeId: { not: id } },
-          masaBerlaku: { lte: now },
+          pendaftaran: { program: { isPrivate: false }, periodeId: { not: id } },
         },
       }),
       prisma.pendaftaran.count({
-        where: { periodeId: id, status: "DITERIMA" },
+        where: { periodeId: id, status: "DITERIMA", program: { isPrivate: false } },
       }),
     ]);
 
@@ -115,7 +117,6 @@ export async function getActivateBelajarImpact(id: string) {
 
 export async function setPeriodeBelajarAktif(id: string, aktif: boolean) {
   try {
-    const now = new Date();
     if (aktif) {
       await prisma.$transaction([
         prisma.periode.updateMany({
@@ -126,29 +127,35 @@ export async function setPeriodeBelajarAktif(id: string, aktif: boolean) {
           where: { id },
           data: { statusAktif: true },
         }),
-        // Hanya nonaktifkan santri dari periode lain yang masaBerlaku-nya SUDAH HABIS.
-        // Santri program multi-bulan yang masaBerlaku-nya masih aktif TETAP DIPERTAHANKAN AKTIF.
+        // Santri REGULER (non-private) keaktifannya mengikuti periode yang sedang aktif:
+        // nonaktifkan semua santri reguler dari periode lain, santri PRIVATE tetap aman & aktif.
         prisma.santri.updateMany({
           where: {
-            isActive: true,
-            pendaftaran: { periodeId: { not: id } },
-            masaBerlaku: { lte: now },
+            pendaftaran: { program: { isPrivate: false }, periodeId: { not: id } },
           },
           data: { isActive: false },
         }),
-        // Pastikan santri yang sudah DITERIMA di periode ini aktif
+        // Aktifkan semua santri reguler yang sudah DITERIMA di periode ini
         prisma.santri.updateMany({
           where: {
-            pendaftaran: { periodeId: id, status: "DITERIMA" },
+            pendaftaran: { program: { isPrivate: false }, periodeId: id, status: "DITERIMA" },
           },
           data: { isActive: true },
         }),
       ]);
     } else {
-      await prisma.periode.update({
-        where: { id },
-        data: { statusAktif: false },
-      });
+      await prisma.$transaction([
+        prisma.periode.update({
+          where: { id },
+          data: { statusAktif: false },
+        }),
+        prisma.santri.updateMany({
+          where: {
+            pendaftaran: { program: { isPrivate: false }, periodeId: id },
+          },
+          data: { isActive: false },
+        }),
+      ]);
     }
 
     revalidatePath("/admin/periode");

@@ -250,6 +250,7 @@ export default function AdminKelasPage() {
             }}
             className="form-control w-auto"
           >
+            <option value="__PRIVATE__">Program Private (Non-Periode)</option>
             {periodes.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.nama}

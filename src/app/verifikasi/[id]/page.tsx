@@ -59,27 +59,33 @@ export default async function VerifikasiSyahadahPage({
     }),
   ]);
 
+  const startFallback = pendaftaran.tanggalMulai || pendaftaran.createdAt;
+  const endFallback = pendaftaran.tanggalSelesai || new Date();
+
   const periodeAwalIndo =
-    pendaftaran.periode.periodeAwalIndo ||
-    new Date(pendaftaran.periode.tanggalBuka).toLocaleDateString("id-ID", {
+    pendaftaran.periode?.periodeAwalIndo ||
+    new Date(pendaftaran.periode?.tanggalBuka || startFallback).toLocaleDateString("id-ID", {
       day: "numeric",
       month: "long",
       year: "numeric",
     });
   const periodeAkhirIndo =
-    pendaftaran.periode.periodeAkhirIndo ||
-    new Date(pendaftaran.periode.tanggalTutup).toLocaleDateString("id-ID", {
+    pendaftaran.periode?.periodeAkhirIndo ||
+    new Date(pendaftaran.periode?.tanggalTutup || endFallback).toLocaleDateString("id-ID", {
       day: "numeric",
       month: "long",
       year: "numeric",
     });
   const tglCetakIndo =
-    pendaftaran.periode.tglCetakIndo ||
-    new Date(pendaftaran.periode.tanggalTutup).toLocaleDateString("id-ID", {
+    pendaftaran.periode?.tglCetakIndo ||
+    new Date(pendaftaran.periode?.tanggalTutup || endFallback).toLocaleDateString("id-ID", {
       day: "numeric",
       month: "long",
       year: "numeric",
     });
+  const periodeLabelIndo = pendaftaran.program.isPrivate
+    ? `Program Private (${periodeAwalIndo} – ${periodeAkhirIndo})`
+    : `${pendaftaran.periode?.nama || "-"} (${periodeAwalIndo} – ${periodeAkhirIndo})`;
 
   const jabatanMudirIndo =
     progTpl?.jabatanMudirIndo ||
@@ -322,9 +328,7 @@ export default async function VerifikasiSyahadahPage({
               <tr>
                 <td style={tdLabel}>Periode</td>
                 <td style={tdColon}>:</td>
-                <td style={tdValue}>
-                  {pendaftaran.periode.nama} ({periodeAwalIndo} – {periodeAkhirIndo})
-                </td>
+                <td style={tdValue}>{periodeLabelIndo}</td>
               </tr>
               <tr>
                 <td style={tdLabel}>Status Kepesertaan</td>

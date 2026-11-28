@@ -11,7 +11,6 @@ import {
   setPeriodeBelajarAktif,
   setPeriodePendaftaranAktif,
   togglePeriodeAngket,
-  togglePeriodeSyahadah,
 } from "./actions";
 import {
   FaEdit,
@@ -21,7 +20,6 @@ import {
   FaBookOpen,
   FaUserPlus,
   FaPoll,
-  FaCertificate,
 } from "react-icons/fa";
 
 type PeriodeRow = {
@@ -142,9 +140,9 @@ export default function ManajemenPeriode() {
             <p class="font-semibold text-white pt-1">Dampak perubahan ini:</p>
             <ul class="list-disc pl-5 space-y-1 text-xs">
               <li>Absensi kelas, rekap pengajar, materi, dan dashboard akan fokus pada periode <b>${item.nama}</b>.</li>
-              <li>Sebanyak <b class="text-green-400">${impact.santriTarget} santri</b> terdaftar (DITERIMA) di periode ini akan dipastikan aktif.</li>
-              <li>Sebanyak <b class="text-emerald-400">${impact.santriMasihBerlaku} santri</b> dari periode lain yang masa berlakunya belum habis akan <b class="text-emerald-300">TETAP AKTIF</b>.</li>
-              <li>Sebanyak <b class="text-amber-400">${impact.santriKedaluwarsa} santri</b> dari periode lain yang masa berlakunya sudah berakhir akan otomatis dinonaktifkan.</li>
+              <li>Sebanyak <b class="text-green-400">${impact.santriTarget} santri reguler</b> terdaftar (DITERIMA) di periode ini akan otomatis aktif.</li>
+              <li>Sebanyak <b class="text-emerald-400">${impact.santriMasihBerlaku} santri Program Private</b> akan <b class="text-emerald-300">TETAP AMAN &amp; AKTIF</b>.</li>
+              <li>Sebanyak <b class="text-amber-400">${impact.santriKedaluwarsa} santri reguler</b> dari periode lain akan otomatis dinonaktifkan.</li>
             </ul>
           </div>
         `,
@@ -224,24 +222,8 @@ export default function ManajemenPeriode() {
       Toast.fire({
         icon: "success",
         title: nextState
-          ? `Angket santri periode "${item.nama}" dibuka`
+          ? `Angket santri periode "${item.nama}" dibuka (syahadah otomatis terbuka setelah isi angket)`
           : `Angket santri periode "${item.nama}" ditutup`,
-      });
-      loadData();
-    } else {
-      Alert.fire("Gagal", res.error, "error");
-    }
-  };
-
-  const handleToggleSyahadah = async (item: PeriodeRow) => {
-    const nextState = !item.syahadahAktif;
-    const res = await togglePeriodeSyahadah(item.id, nextState);
-    if (res.success) {
-      Toast.fire({
-        icon: "success",
-        title: nextState
-          ? `Syahadah periode "${item.nama}" diterbitkan`
-          : `Syahadah periode "${item.nama}" disembunyikan`,
       });
       loadData();
     } else {
@@ -376,8 +358,7 @@ export default function ManajemenPeriode() {
               <th>Nama Periode</th>
               <th>Periode Belajar</th>
               <th>Pendaftaran (PPDB)</th>
-              <th>Angket Santri</th>
-              <th>Terbit Syahadah</th>
+              <th>Angket &amp; Syahadah</th>
               <th>Data</th>
               <th>Aksi</th>
             </tr>
@@ -385,7 +366,7 @@ export default function ManajemenPeriode() {
           <tbody>
             {data.length === 0 ? (
               <tr>
-                <td colSpan={8} className="text-center text-gray-500">
+                <td colSpan={7} className="text-center text-gray-500">
                   Belum ada data periode
                 </td>
               </tr>
@@ -436,20 +417,7 @@ export default function ManajemenPeriode() {
                           : "bg-gray-800 text-gray-400 hover:bg-gray-700"
                       }`}
                     >
-                      <FaPoll /> {item.angketAktif ? "Aktif" : "Nonaktif"}
-                    </button>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSyahadah(item)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition ${
-                        item.syahadahAktif
-                          ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
-                          : "bg-gray-800 text-gray-400 hover:bg-gray-700"
-                      }`}
-                    >
-                      <FaCertificate /> {item.syahadahAktif ? "Terbit" : "Belum"}
+                      <FaPoll /> {item.angketAktif ? "Angket Aktif" : "Nonaktif"}
                     </button>
                   </td>
                   <td className="text-xs text-gray-400 whitespace-nowrap">

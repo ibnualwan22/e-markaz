@@ -24,7 +24,16 @@ export default async function Home() {
     prisma.program.findMany({
       where: { statusAktif: true },
       orderBy: { nama: "asc" },
-      select: { id: true, nama: true, harga: true, deskripsi: true, durasiBulan: true },
+      select: {
+        id: true,
+        nama: true,
+        harga: true,
+        deskripsi: true,
+        durasiBulan: true,
+        isPrivate: true,
+        durasiHari: true,
+        minPertemuan: true,
+      },
     }),
     prisma.periode.findFirst({
       where: { statusAktif: true },
@@ -148,7 +157,11 @@ export default async function Home() {
                   <p className="mb-1 text-2xl font-bold text-white">
                     Rp {program.harga.toLocaleString("id-ID")}
                   </p>
-                  <p className="mb-4 text-sm text-gray-500">Durasi {program.durasiBulan} bulan</p>
+                  <p className="mb-4 text-sm text-gray-500">
+                    {program.isPrivate
+                      ? `Private · Durasi ${program.durasiHari || 30} hari${program.minPertemuan ? ` (min. ${program.minPertemuan} pertemuan)` : ""}`
+                      : `Durasi ${program.durasiBulan} bulan`}
+                  </p>
                   <Link href="/pendaftaran" className="btn btn-secondary w-full">
                     Daftar Program Ini
                   </Link>

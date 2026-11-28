@@ -16,7 +16,11 @@ export async function GET() {
         id: true,
         nama: true,
         harga: true,
-        deskripsi: true
+        deskripsi: true,
+        durasiBulan: true,
+        isPrivate: true,
+        durasiHari: true,
+        minPertemuan: true,
       }
     });
     

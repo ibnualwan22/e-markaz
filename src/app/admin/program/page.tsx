@@ -17,6 +17,9 @@ type ProgramRow = {
   harga: number;
   deskripsi: string | null;
   durasiBulan: number;
+  isPrivate: boolean;
+  durasiHari: number | null;
+  minPertemuan: number | null;
   statusAktif: boolean;
 };
 
@@ -29,6 +32,9 @@ export default function ManajemenProgram() {
     harga: 0,
     deskripsi: "",
     durasiBulan: 1,
+    isPrivate: false,
+    durasiHari: 30,
+    minPertemuan: 12,
     statusAktif: false,
   });
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -66,6 +72,9 @@ export default function ManajemenProgram() {
         harga: item.harga,
         deskripsi: item.deskripsi || "",
         durasiBulan: item.durasiBulan || 1,
+        isPrivate: Boolean(item.isPrivate),
+        durasiHari: item.durasiHari || 30,
+        minPertemuan: item.minPertemuan ?? 12,
         statusAktif: item.statusAktif,
       });
     } else {
@@ -76,6 +85,9 @@ export default function ManajemenProgram() {
         harga: 0,
         deskripsi: "",
         durasiBulan: 1,
+        isPrivate: false,
+        durasiHari: 30,
+        minPertemuan: 12,
         statusAktif: true,
       });
     }
@@ -89,6 +101,9 @@ export default function ManajemenProgram() {
       ...dataToSave,
       harga: Number(formData.harga),
       durasiBulan: Number(formData.durasiBulan),
+      isPrivate: Boolean(formData.isPrivate),
+      durasiHari: formData.isPrivate ? Number(formData.durasiHari) : null,
+      minPertemuan: formData.isPrivate ? Number(formData.minPertemuan) : null,
     };
     const res = await saveProgram(id ? id : null, payload);
     if (res.success) {
@@ -171,7 +186,18 @@ export default function ManajemenProgram() {
                 <tr key={item.id}>
                   <td>{index + 1}</td>
                   <td>
-                    <div className="font-semibold text-white">{item.nama}</div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-white">{item.nama}</span>
+                      {item.isPrivate ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          PRIVATE
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/25">
+                          Reguler
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs text-gray-500 mt-1 max-w-sm truncate">
                       {item.deskripsi}
                     </div>
@@ -180,7 +206,18 @@ export default function ManajemenProgram() {
                     {item.namaArab || <span className="text-xs text-gray-500 font-sans">-</span>}
                   </td>
                   <td>{item.harga.toLocaleString("id-ID")}</td>
-                  <td>{item.durasiBulan || 1} bulan</td>
+                  <td>
+                    {item.isPrivate ? (
+                      <div>
+                        <div className="font-semibold text-amber-300">{item.durasiHari || 30} hari</div>
+                        <div className="text-[11px] text-gray-400">
+                          Min. {item.minPertemuan ?? 0} pertemuan
+                        </div>
+                      </div>
+                    ) : (
+                      `${item.durasiBulan || 1} bulan`
+                    )}
+                  </td>
                   <td>
                     <button
                       onClick={() => handleToggle(item.id, item.statusAktif)}
@@ -257,37 +294,112 @@ export default function ManajemenProgram() {
                   placeholder="مثال: المحادثة الإلكترونية"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="form-group">
-                  <label className="form-label">Harga (Rp)</label>
+              <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3">
+                <label className="flex items-start gap-2.5 cursor-pointer">
                   <input
-                    type="number"
-                    min="0"
-                    value={formData.harga}
+                    type="checkbox"
+                    checked={formData.isPrivate}
                     onChange={(e) =>
-                      setFormData({ ...formData, harga: Number(e.target.value) })
+                      setFormData({ ...formData, isPrivate: e.target.checked })
                     }
-                    required
-                    className="form-control"
+                    className="w-4 h-4 mt-0.5"
                   />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Durasi (bulan)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={formData.durasiBulan}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        durasiBulan: Number(e.target.value),
-                      })
-                    }
-                    required
-                    className="form-control"
-                  />
-                </div>
+                  <div>
+                    <span className="text-sm font-bold text-amber-300 block">
+                      Program Private (Tanpa Periode)
+                    </span>
+                    <span className="text-xs text-gray-400">
+                      Tidak terikat periode berjalan. Durasi hari otomatis mulai saat santri pertama kali diabsen HADIR, dan syahadah mensyaratkan batas minimal pertemuan.
+                    </span>
+                  </div>
+                </label>
               </div>
+
+              {formData.isPrivate ? (
+                <div className="space-y-4">
+                  <div className="form-group mb-0">
+                    <label className="form-label">Harga (Rp)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={formData.harga}
+                      onChange={(e) =>
+                        setFormData({ ...formData, harga: Number(e.target.value) })
+                      }
+                      required
+                      className="form-control"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="form-group mb-0">
+                      <label className="form-label">Durasi Aktif (hari)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={formData.durasiHari}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            durasiHari: Number(e.target.value),
+                          })
+                        }
+                        required
+                        className="form-control"
+                        placeholder="Contoh: 30"
+                      />
+                    </div>
+                    <div className="form-group mb-0">
+                      <label className="form-label">Min. Pertemuan Syahadah</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={formData.minPertemuan}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            minPertemuan: Number(e.target.value),
+                          })
+                        }
+                        required
+                        className="form-control"
+                        placeholder="Contoh: 12"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="form-group">
+                    <label className="form-label">Harga (Rp)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={formData.harga}
+                      onChange={(e) =>
+                        setFormData({ ...formData, harga: Number(e.target.value) })
+                      }
+                      required
+                      className="form-control"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Durasi (bulan)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={formData.durasiBulan}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          durasiBulan: Number(e.target.value),
+                        })
+                      }
+                      required
+                      className="form-control"
+                    />
+                  </div>
+                </div>
+              )}
               <div className="form-group">
                 <label className="form-label">Deskripsi Singkat</label>
                 <textarea

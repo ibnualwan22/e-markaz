@@ -30,11 +30,21 @@ export default async function PortalMateri() {
     createdAt: m.createdAt.toISOString()
   }));
 
+  let effectivePeriodeId = santriData.pendaftaran.periodeId;
+  if (!effectivePeriodeId) {
+    const activePeriode = await prisma.periode.findFirst({
+      where: { statusAktif: true },
+      select: { id: true },
+      orderBy: { createdAt: "desc" },
+    });
+    effectivePeriodeId = activePeriode?.id || "private";
+  }
+
   const currentUser = {
     id: session?.user?.id || "",
     username: session?.user?.name || "Guest",
     role: session?.user?.role || "SANTRI",
-    periodeId: santriData.pendaftaran.periodeId
+    periodeId: effectivePeriodeId
   };
 
   return <PdfViewer materiList={serialized} currentUser={currentUser} />;

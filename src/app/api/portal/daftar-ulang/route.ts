@@ -13,22 +13,11 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { periodeId, programId, buktiTransferUrl } = body;
+    const { periodeId, programId } = body;
 
-    if (!periodeId || !programId) {
+    if (!programId) {
       return NextResponse.json(
-        { error: "Periode dan Program wajib dipilih" },
-        { status: 400 },
-      );
-    }
-
-    if (
-      !buktiTransferUrl ||
-      typeof buktiTransferUrl !== "string" ||
-      !buktiTransferUrl.trim()
-    ) {
-      return NextResponse.json(
-        { error: "Bukti transfer wajib diunggah" },
+        { error: "Program wajib dipilih" },
         { status: 400 },
       );
     }
@@ -45,18 +34,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Pastikan periode ini memang sedang dibuka pendaftarannya
-    const [periode, program] = await Promise.all([
-      prisma.periode.findUnique({ where: { id: periodeId } }),
-      prisma.program.findUnique({ where: { id: programId } }),
-    ]);
-
-    if (!periode || !periode.statusPendaftaran) {
-      return NextResponse.json(
-        { error: "Periode yang dipilih sedang tidak membuka pendaftaran" },
-        { status: 400 },
-      );
-    }
+    const program = await prisma.program.findUnique({ where: { id: programId } });
     if (!program || !program.statusAktif) {
       return NextResponse.json(
         { error: "Program yang dipilih tidak aktif" },
@@ -64,24 +42,42 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Cegah santri daftar ulang ke periode yang sudah diikuti (DITERIMA atau MENUNGGU)
-    const alreadyInPeriode = await prisma.pendaftaran.findFirst({
-      where: {
-        OR: [
-          { userId: session.user.id },
-          { id: santri.pendaftaranId },
-        ],
-        periodeId,
-        status: { in: ["DITERIMA", "MENUNGGU"] },
-      },
-    });
-    if (alreadyInPeriode) {
-      return NextResponse.json(
-        {
-          error: `Anda sudah terdaftar pada periode ${periode.nama}. Silakan pilih periode berikutnya.`,
+    let finalPeriodeId: string | null = null;
+    if (!program.isPrivate) {
+      if (!periodeId) {
+        return NextResponse.json(
+          { error: "Periode wajib dipilih untuk program reguler" },
+          { status: 400 },
+        );
+      }
+      const periode = await prisma.periode.findUnique({ where: { id: periodeId } });
+      if (!periode || !periode.statusPendaftaran) {
+        return NextResponse.json(
+          { error: "Periode yang dipilih sedang tidak membuka pendaftaran" },
+          { status: 400 },
+        );
+      }
+
+      // Cegah santri daftar ulang ke periode reguler yang sudah diikuti (DITERIMA atau MENUNGGU)
+      const alreadyInPeriode = await prisma.pendaftaran.findFirst({
+        where: {
+          OR: [
+            { userId: session.user.id },
+            { id: santri.pendaftaranId },
+          ],
+          periodeId,
+          status: { in: ["DITERIMA", "MENUNGGU"] },
         },
-        { status: 400 },
-      );
+      });
+      if (alreadyInPeriode) {
+        return NextResponse.json(
+          {
+            error: `Anda sudah terdaftar pada periode ${periode.nama}. Silakan pilih periode berikutnya.`,
+          },
+          { status: 400 },
+        );
+      }
+      finalPeriodeId = periode.id;
     }
 
     // Cegah pengajuan daftar ulang ganda yang masih MENUNGGU
@@ -118,14 +114,14 @@ export async function POST(req: NextRequest) {
         kotaId: prev.kotaId,
         kecamatanId: prev.kecamatanId,
         detailAlamat: prev.detailAlamat,
-        periodeId,
+        periodeId: finalPeriodeId,
         programId,
         status: "MENUNGGU",
         kodeUnik,
         totalBiaya,
         username: null,
         passwordHash: null,
-        buktiTransferUrl: buktiTransferUrl.trim(),
+        buktiTransferUrl: null,
         isDaftarUlang: true,
         userId: session.user.id,
       },
@@ -136,7 +132,7 @@ export async function POST(req: NextRequest) {
       success: true,
       data: created,
       message:
-        "Pengajuan daftar ulang berhasil dikirim dan menunggu verifikasi admin.",
+        "Pengajuan daftar ulang berhasil dikirim. Silakan transfer dan konfirmasi ke WhatsApp admin.",
     });
   } catch (error: unknown) {
     console.error("Error daftar ulang:", error);

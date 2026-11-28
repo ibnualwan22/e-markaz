@@ -23,10 +23,16 @@ export default async function RekapAbsensiSantri({ searchParams }: { searchParam
 
   let rekapData: any[] = [];
   let programName = "";
+  let programIsPrivate = false;
+  let programMinPertemuan = 0;
   let groupedSesi: { date: string, sessions: any[] }[] = [];
   let totalSesi = 0;
 
   if (selectedProgramId) {
+    const selectedProgMeta = programs.find((p) => p.id === selectedProgramId);
+    programIsPrivate = Boolean(selectedProgMeta?.isPrivate);
+    programMinPertemuan = selectedProgMeta?.minPertemuan ?? 0;
+
     const program = await prisma.program.findUnique({
       where: { id: selectedProgramId },
       include: {
@@ -36,7 +42,7 @@ export default async function RekapAbsensiSantri({ searchParams }: { searchParam
         pendaftarans: {
           where: {
             status: "DITERIMA",
-            ...(activePeriode ? { periodeId: activePeriode.id } : {})
+            ...(!programIsPrivate && activePeriode ? { periodeId: activePeriode.id } : {})
           },
           include: { 
             santri: { 
@@ -125,11 +131,15 @@ export default async function RekapAbsensiSantri({ searchParams }: { searchParam
         <div>
           <h1 className="text-2xl font-bold text-white mb-2">Rekap Absensi Santri</h1>
           <p className="text-gray-400">Tampilan harian terperinci sesi program.</p>
-          {activePeriode && (
+          {programIsPrivate ? (
+            <p className="text-sm text-amber-400 mt-1">
+              ⭐ Program Private (Lintas Periode){programMinPertemuan > 0 ? ` · Minimal syahadah: ${programMinPertemuan}x HADIR` : ""}
+            </p>
+          ) : activePeriode ? (
             <p className="text-sm text-blue-400 mt-1">
               📅 Periode aktif: <strong>{activePeriode.nama}</strong>
             </p>
-          )}
+          ) : null}
         </div>
         
         <div className="mt-4 md:mt-0 flex flex-wrap gap-2 items-center">

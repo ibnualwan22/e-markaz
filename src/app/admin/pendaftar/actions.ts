@@ -5,17 +5,26 @@ import bcrypt from "bcryptjs";
 
 export async function getPendaftaran(periodeId?: string) {
   try {
-    let filterPeriodeId = periodeId;
-    if (periodeId === undefined) {
+    let whereClause: Record<string, unknown> | undefined = undefined;
+
+    if (periodeId === "__PRIVATE__") {
+      whereClause = { program: { isPrivate: true } };
+    } else if (periodeId === "__ACTIVE_PLUS_PRIVATE__" || periodeId === undefined) {
       const active = await prisma.periode.findFirst({
         where: { statusAktif: true },
         orderBy: { createdAt: "desc" },
       });
-      if (active) filterPeriodeId = active.id;
+      if (active) {
+        whereClause = {
+          OR: [{ periodeId: active.id }, { program: { isPrivate: true } }],
+        };
+      }
+    } else if (periodeId) {
+      whereClause = { periodeId };
     }
 
     return await prisma.pendaftaran.findMany({
-      where: filterPeriodeId ? { periodeId: filterPeriodeId } : undefined,
+      where: whereClause,
       include: {
         periode: true,
         program: true,
@@ -54,6 +63,7 @@ export async function accPendaftaran(id: string) {
       where: { id },
       include: {
         program: true,
+        periode: true,
         santri: { include: { user: true } },
         user: { include: { santri: true } },
       },
@@ -62,7 +72,10 @@ export async function accPendaftaran(id: string) {
       throw new Error("Data tidak valid atau sudah diproses");
     }
 
-    const durasiBulan = Math.max(1, pendaftar.program?.durasiBulan || 1);
+    const isPrivate = Boolean(pendaftar.program?.isPrivate);
+    const durasiHari = Math.max(1, pendaftar.program?.durasiHari || 30);
+    // Santri non-private mengikuti statusAktif periodenya; santri private langsung aktif menunggu absen ke-1
+    const targetIsActive = isPrivate ? true : Boolean(pendaftar.periode?.statusAktif);
     let username = "";
     let plainPassword: string | null = null;
     let isDaftarUlangFlow = false;
@@ -70,7 +83,11 @@ export async function accPendaftaran(id: string) {
     await prisma.$transaction(async (tx) => {
       await tx.pendaftaran.update({
         where: { id },
-        data: { status: "DITERIMA" },
+        data: {
+          status: "DITERIMA",
+          // Untuk program private, tanggalMulai & tanggalSelesai dimulai otomatis saat pertama kali diabsen HADIR
+          ...(isPrivate ? { tanggalMulai: null, tanggalSelesai: null } : {}),
+        },
       });
 
       // Kasus 1: Daftar Ulang / Lanjut Periode (akun User + Santri sudah ada!)
@@ -78,20 +95,13 @@ export async function accPendaftaran(id: string) {
         isDaftarUlangFlow = true;
         username = pendaftar.user.username;
         const existingSantri = pendaftar.user.santri;
-        const now = new Date();
-        const baseDate =
-          existingSantri.masaBerlaku && new Date(existingSantri.masaBerlaku) > now
-            ? new Date(existingSantri.masaBerlaku)
-            : now;
-        const masaBerlaku = new Date(baseDate);
-        masaBerlaku.setMonth(masaBerlaku.getMonth() + durasiBulan);
 
         await tx.santri.update({
           where: { id: existingSantri.id },
           data: {
             pendaftaranId: pendaftar.id,
-            isActive: true,
-            masaBerlaku,
+            isActive: targetIsActive,
+            masaBerlaku: null,
           },
         });
         return;
@@ -100,11 +110,9 @@ export async function accPendaftaran(id: string) {
       // Kasus 2: Pendaftaran Santri Baru (User & Santri sudah dibuat nonaktif saat mendaftar)
       if (pendaftar.santri && pendaftar.santri.user) {
         username = pendaftar.santri.user.username;
-        const masaBerlaku = new Date();
-        masaBerlaku.setMonth(masaBerlaku.getMonth() + durasiBulan);
         await tx.santri.update({
           where: { id: pendaftar.santri.id },
-          data: { isActive: true, masaBerlaku },
+          data: { isActive: targetIsActive, masaBerlaku: null },
         });
         if (!pendaftar.userId) {
           await tx.pendaftaran.update({
@@ -142,9 +150,6 @@ export async function accPendaftaran(id: string) {
         });
       }
 
-      const masaBerlaku = new Date();
-      masaBerlaku.setMonth(masaBerlaku.getMonth() + durasiBulan);
-
       const existingSantri = await tx.santri.findUnique({
         where: { userId: user.id },
       });
@@ -152,15 +157,15 @@ export async function accPendaftaran(id: string) {
       if (existingSantri) {
         await tx.santri.update({
           where: { id: existingSantri.id },
-          data: { pendaftaranId: id, isActive: true, masaBerlaku },
+          data: { pendaftaranId: id, isActive: targetIsActive, masaBerlaku: null },
         });
       } else {
         await tx.santri.create({
           data: {
             userId: user.id,
             pendaftaranId: id,
-            isActive: true,
-            masaBerlaku,
+            isActive: targetIsActive,
+            masaBerlaku: null,
           },
         });
       }
@@ -175,18 +180,36 @@ export async function accPendaftaran(id: string) {
     revalidatePath("/admin/santri");
     revalidatePath("/portal");
 
+    const privateNote = isPrivate
+      ? `Durasi ${durasiHari} hari akan mulai berjalan otomatis saat pertama kali diabsen HADIR.`
+      : undefined;
+
     if (isDaftarUlangFlow) {
       return {
         success: true,
         isDaftarUlang: true,
-        credentials: { username, password: "(akun santri aktif — masa berlaku diperpanjang)" },
+        isPrivate,
+        privateNote,
+        credentials: {
+          username,
+          password: isPrivate
+            ? "(akun santri aktif — durasi mulai saat absen pertama)"
+            : "(akun santri aktif — masa berlaku diperpanjang)",
+        },
       };
     }
     if (plainPassword) {
-      return { success: true, credentials: { username, password: plainPassword } };
+      return {
+        success: true,
+        isPrivate,
+        privateNote,
+        credentials: { username, password: plainPassword },
+      };
     }
     return {
       success: true,
+      isPrivate,
+      privateNote,
       credentials: { username, password: "(sesuai yang didaftarkan)" },
     };
   } catch (error: unknown) {

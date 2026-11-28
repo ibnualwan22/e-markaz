@@ -6,13 +6,20 @@ import { getSantriDurationInfo } from "@/lib/santri-status";
 import { Alert } from "@/lib/swal";
 import { FaEye, FaArrowRight, FaKey, FaFileExcel, FaDownload, FaUpload, FaEdit, FaTrash } from "react-icons/fa";
 
-type OptionItem = { id: string; nama: string };
+type OptionItem = {
+  id: string;
+  nama: string;
+  isPrivate?: boolean;
+  durasiHari?: number | null;
+  statusAktif?: boolean;
+};
 
 type SantriItem = {
   id: string;
   isActive: boolean;
   masaBerlaku: string | Date | null;
   createdAt: string | Date;
+  hadirCount?: number;
   user: {
     id: string;
     username: string;
@@ -21,13 +28,14 @@ type SantriItem = {
       status: string;
       nilaiAkumulatif: number | null;
       isMusyarokah: boolean;
-      program: { nama: string } | null;
+      program: { nama: string; isPrivate?: boolean; durasiHari?: number | null } | null;
       periode: { nama: string } | null;
       kelas: { nama: string } | null;
     }[];
   } | null;
   pendaftaran: {
     id: string;
+    status: string;
     namaLengkap: string;
     jenisKelamin: string;
     tempatLahir: string;
@@ -35,8 +43,17 @@ type SantriItem = {
     noWa: string;
     email: string | null;
     detailAlamat: string;
-    program: { id: string; nama: string; durasiBulan?: number } | null;
-    periode: { id: string; nama: string } | null;
+    tanggalMulai: string | Date | null;
+    tanggalSelesai: string | Date | null;
+    program: {
+      id: string;
+      nama: string;
+      durasiBulan?: number;
+      isPrivate?: boolean;
+      durasiHari?: number | null;
+      minPertemuan?: number | null;
+    } | null;
+    periode: { id: string; nama: string; statusAktif?: boolean } | null;
     kelas?: {
       nama: string;
       pengajar: { namaLengkap: string | null; username: string } | null;
@@ -61,17 +78,34 @@ export default function DataSantri() {
   const [file, setFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Filter & pencarian (default: hanya santri AKTIF, seperti PPDB)
+  // Filter & pencarian (default: Periode Aktif + Private & hanya santri AKTIF)
   const [searchQuery, setSearchQuery] = useState("");
   const [filterProgramId, setFilterProgramId] = useState("");
-  const [filterPeriodeId, setFilterPeriodeId] = useState("");
+  const [filterPeriodeId, setFilterPeriodeId] = useState("__ACTIVE_PLUS_PRIVATE__");
   const [filterStatus, setFilterStatus] = useState("AKTIF");
 
+  const activePeriodeId = periodes.find((p) => p.statusAktif)?.id || null;
+
   const filteredData = data.filter((item) => {
+    const isPrivate = Boolean(item.pendaftaran?.program?.isPrivate);
     const matchSearch = !searchQuery || item.pendaftaran?.namaLengkap?.toLowerCase().includes(searchQuery.toLowerCase());
     const matchProgram = !filterProgramId || item.pendaftaran?.program?.id === filterProgramId;
-    const matchPeriode = !filterPeriodeId || item.pendaftaran?.periode?.id === filterPeriodeId;
-    const dur = getSantriDurationInfo(item);
+    const matchPeriode =
+      !filterPeriodeId
+        ? true
+        : filterPeriodeId === "__ACTIVE_PLUS_PRIVATE__"
+          ? isPrivate || (activePeriodeId ? item.pendaftaran?.periode?.id === activePeriodeId : true)
+          : filterPeriodeId === "__PRIVATE__"
+            ? isPrivate
+            : item.pendaftaran?.periode?.id === filterPeriodeId;
+    const dur = getSantriDurationInfo({
+      isActive: item.isActive,
+      masaBerlaku: item.masaBerlaku,
+      isPrivate,
+      tanggalMulai: item.pendaftaran?.tanggalMulai,
+      periodeStatusAktif: item.pendaftaran?.periode?.statusAktif,
+      pendaftaranStatus: item.pendaftaran?.status,
+    });
     const matchStatus =
       filterStatus === "SEMUA" ? true :
       filterStatus === "AKTIF" ? dur.isEffectivelyActive :
@@ -107,8 +141,24 @@ export default function DataSantri() {
   
   const showDetail = (item: SantriItem) => {
     const tgl = item.pendaftaran.tanggalLahir ? new Date(item.pendaftaran.tanggalLahir).toLocaleDateString('id-ID', {day: '2-digit', month: 'long', year: 'numeric'}) : '-';
+    const isPriv = Boolean(item.pendaftaran.program?.isPrivate);
+    const dur = getSantriDurationInfo({
+      isActive: item.isActive,
+      masaBerlaku: item.masaBerlaku,
+      isPrivate: isPriv,
+      tanggalMulai: item.pendaftaran.tanggalMulai,
+      periodeStatusAktif: item.pendaftaran.periode?.statusAktif,
+      pendaftaranStatus: item.pendaftaran.status,
+    });
+    const periodeLabel = isPriv
+      ? dur.isWaitingStart
+        ? "Program Private — Belum dimulai (menunggu absen HADIR ke-1)"
+        : dur.sisaHari !== null && dur.sisaHari >= 0
+          ? `Program Private — Sisa ${dur.sisaHari} hari (s.d. ${dur.masaBerlakuFormatted})`
+          : `Program Private — Masa aktif habis (${dur.masaBerlakuFormatted})`
+      : item.pendaftaran.periode?.nama || "-";
     const riwayatHtml = (item.user?.pendaftarans || []).length > 0
-      ? `<hr class="border-gray-700 my-2" /><p class="font-bold text-gray-300 mb-1">Riwayat Program &amp; Periode (${item.user?.pendaftarans?.length}):</p><ul class="list-disc pl-5 text-xs space-y-1 text-gray-300">${(item.user?.pendaftarans || []).map((r) => `<li><b>${r.program?.nama || '-'}</b> — ${r.periode?.nama || '-'}${r.kelas?.nama ? ` (Kelas ${r.kelas.nama})` : ''} · <span class="text-blue-400">${r.status}</span>${r.nilaiAkumulatif !== null ? ` · Nilai: <b>${Math.round(r.nilaiAkumulatif)}</b>` : r.isMusyarokah ? ' · Musyarokah' : ''}</li>`).join('')}</ul>`
+      ? `<hr class="border-gray-700 my-2" /><p class="font-bold text-gray-300 mb-1">Riwayat Program &amp; Periode (${item.user?.pendaftarans?.length}):</p><ul class="list-disc pl-5 text-xs space-y-1 text-gray-300">${(item.user?.pendaftarans || []).map((r) => `<li><b>${r.program?.nama || '-'}</b> — ${r.program?.isPrivate ? `Private (${r.program.durasiHari || 30} hari)` : (r.periode?.nama || '-')}${r.kelas?.nama ? ` (Kelas ${r.kelas.nama})` : ''} · <span class="text-blue-400">${r.status}</span>${r.nilaiAkumulatif !== null ? ` · Nilai: <b>${Math.round(r.nilaiAkumulatif)}</b>` : r.isMusyarokah ? ' · Musyarokah' : ''}</li>`).join('')}</ul>`
       : '';
     Alert.fire({
       title: 'Profil Lengkap Santri',
@@ -127,7 +177,8 @@ export default function DataSantri() {
           <p><strong class="block text-gray-400 mb-1">Alamat Lengkap:</strong> ${item.pendaftaran.detailAlamat}</p>
           <hr class="border-gray-700 my-2" />
           <p><strong class="w-1/3 inline-block text-gray-400">Program Terakhir:</strong> <span class="text-blue-400">${item.pendaftaran.program?.nama}</span></p>
-          <p><strong class="w-1/3 inline-block text-gray-400">Periode Terakhir:</strong> <span class="text-gray-300">${item.pendaftaran.periode?.nama}</span></p>
+          <p><strong class="w-1/3 inline-block text-gray-400">${isPriv ? "Masa Aktif:" : "Periode Terakhir:"}</strong> <span class="text-gray-300">${periodeLabel}</span></p>
+          ${isPriv && item.pendaftaran.program?.minPertemuan ? `<p><strong class="w-1/3 inline-block text-gray-400">Kehadiran:</strong> <span class="text-emerald-300">${item.hadirCount ?? 0} / ${item.pendaftaran.program.minPertemuan} pertemuan</span></p>` : ''}
           ${item.pendaftaran.kelas ? `<p><strong class="w-1/3 inline-block text-gray-400">Kelas:</strong> <span class="text-emerald-400">${item.pendaftaran.kelas.nama}</span></p>` : ''}
           ${riwayatHtml}
         </div>
@@ -231,17 +282,20 @@ export default function DataSantri() {
     }
   };
 
+  const selectedImportProgram = programs.find((p) => p.id === selProgramId);
+  const isImportPrivate = Boolean(selectedImportProgram?.isPrivate);
+
   const onSubmitImport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selProgramId || !selPeriodeId || !file) {
-      return Alert.fire("Peringatan", "Harap pilih Program, Periode, dan unggah file Excel.", "warning");
+    if (!selProgramId || (!isImportPrivate && !selPeriodeId) || !file) {
+      return Alert.fire("Peringatan", "Harap pilih Program, Periode (untuk reguler), dan unggah file Excel.", "warning");
     }
 
     setIsLoading(true);
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const base64Data = (ev.target?.result as string).split(",")[1];
-      const res = await importSantriData(base64Data, selProgramId, selPeriodeId);
+      const res = await importSantriData(base64Data, selProgramId, isImportPrivate ? null : selPeriodeId);
       setIsLoading(false);
       setShowImportModal(false);
 
@@ -310,10 +364,16 @@ export default function DataSantri() {
             </select>
           </div>
           <div className="form-group mb-0">
-            <label className="form-label">Filter Periode</label>
+            <label className="form-label">Filter Periode / Tipe</label>
             <select value={filterPeriodeId} onChange={e => setFilterPeriodeId(e.target.value)} className="form-control">
-              <option value="">-- Semua Periode --</option>
-              {periodes.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
+              <option value="__ACTIVE_PLUS_PRIVATE__">Periode Aktif + Private</option>
+              <option value="__PRIVATE__">Khusus Program Private</option>
+              <option value="">-- Semua Periode &amp; Private --</option>
+              {periodes.map(p => (
+                <option key={p.id} value={p.id}>
+                  {p.nama}{p.statusAktif ? " (Aktif)" : ""}
+                </option>
+              ))}
             </select>
           </div>
           <div className="form-group mb-0">
@@ -325,10 +385,10 @@ export default function DataSantri() {
             </select>
           </div>
         </div>
-        {(searchQuery || filterProgramId || filterPeriodeId || filterStatus !== "AKTIF") && (
+        {(searchQuery || filterProgramId || filterPeriodeId !== "__ACTIVE_PLUS_PRIVATE__" || filterStatus !== "AKTIF") && (
           <div className="mt-3">
             <button
-              onClick={() => { setSearchQuery(""); setFilterProgramId(""); setFilterPeriodeId(""); setFilterStatus("AKTIF"); }}
+              onClick={() => { setSearchQuery(""); setFilterProgramId(""); setFilterPeriodeId("__ACTIVE_PLUS_PRIVATE__"); setFilterStatus("AKTIF"); }}
               className="text-sm text-blue-400 hover:underline"
             >
               Reset filter
@@ -346,16 +406,26 @@ export default function DataSantri() {
                 <label className="block text-sm text-gray-400 mb-1">Pilih Program</label>
                 <select className="form-control" value={selProgramId} onChange={e => setSelProgramId(e.target.value)} required>
                   <option value="">-- Pilih Program --</option>
-                  {programs.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
+                  {programs.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.nama}{p.isPrivate ? ` [Private · ${p.durasiHari || 30} hari]` : ""}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div>
-                <label className="block text-sm text-gray-400 mb-1">Pilih Periode</label>
-                <select className="form-control" value={selPeriodeId} onChange={e => setSelPeriodeId(e.target.value)} required>
-                  <option value="">-- Pilih Periode --</option>
-                  {periodes.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
-                </select>
-              </div>
+              {!isImportPrivate ? (
+                <div>
+                  <label className="block text-sm text-gray-400 mb-1">Pilih Periode</label>
+                  <select className="form-control" value={selPeriodeId} onChange={e => setSelPeriodeId(e.target.value)} required>
+                    <option value="">-- Pilih Periode --</option>
+                    {periodes.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
+                  </select>
+                </div>
+              ) : (
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+                  Program Private tidak memerlukan periode. Durasi aktif akan dimulai otomatis saat santri pertama kali diabsen HADIR.
+                </div>
+              )}
               <div>
                 <label className="block text-sm text-gray-400 mb-1">File Excel (.xlsx)</label>
                 <input type="file" accept=".xlsx, .xls" className="form-control file:bg-primary file:border-none file:px-4 file:py-1.5 file:rounded file:text-white file:cursor-pointer file:mr-4 file:text-sm cursor-pointer" onChange={e => setFile(e.target.files?.[0] || null)} required />
@@ -377,7 +447,8 @@ export default function DataSantri() {
             <tr>
               <th>No</th>
               <th>Nama / Gender</th>
-              <th>Program Terakhir</th>
+              <th>Program</th>
+              <th>Periode / Sisa Masa Aktif</th>
               <th>Username</th>
               <th>Status</th>
               <th>Durasi</th>
@@ -387,8 +458,20 @@ export default function DataSantri() {
           </thead>
           <tbody>
             {filteredData.length === 0 ? (
-              <tr><td colSpan={8} className="text-center">Belum ada data santri</td></tr>
-            ) : filteredData.map((item, index) => (
+              <tr><td colSpan={9} className="text-center">Belum ada data santri</td></tr>
+            ) : filteredData.map((item, index) => {
+              const isPrivate = Boolean(item.pendaftaran?.program?.isPrivate);
+              const dur = getSantriDurationInfo({
+                isActive: item.isActive,
+                masaBerlaku: item.masaBerlaku,
+                isPrivate,
+                tanggalMulai: item.pendaftaran?.tanggalMulai,
+                periodeStatusAktif: item.pendaftaran?.periode?.statusAktif,
+                pendaftaranStatus: item.pendaftaran?.status,
+              });
+              const minPertemuan = item.pendaftaran?.program?.minPertemuan ?? 0;
+
+              return (
               <tr key={item.id}>
                 <td>{index + 1}</td>
                 <td>
@@ -396,34 +479,79 @@ export default function DataSantri() {
                   <div className="text-xs text-gray-400 mt-1">{item.pendaftaran?.jenisKelamin === 'LAKI_LAKI' ? 'Laki-laki' : 'Perempuan'}</div>
                 </td>
                 <td>
-                  <div className="text-blue-400">{item.pendaftaran?.program?.nama}</div>
-                  <div className="text-xs text-gray-500">{item.pendaftaran?.periode?.nama}</div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-blue-400 font-medium">{item.pendaftaran?.program?.nama}</span>
+                    {isPrivate && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                        PRIVATE
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td>
+                  {isPrivate ? (
+                    dur.isWaitingStart ? (
+                      <div>
+                        <span className="text-xs font-semibold text-amber-300">Belum dimulai</span>
+                        <div className="text-[11px] text-gray-400">Menunggu absen HADIR ke-1</div>
+                      </div>
+                    ) : dur.sisaHari !== null && dur.sisaHari >= 0 ? (
+                      <div>
+                        <span className="text-xs font-bold text-emerald-400">Sisa {dur.sisaHari} hari</span>
+                        <div className="text-[11px] text-gray-400">s.d. {dur.masaBerlakuFormatted}</div>
+                        {minPertemuan > 0 && (
+                          <div className="text-[11px] text-sky-400">Hadir: {item.hadirCount ?? 0}/{minPertemuan}x</div>
+                        )}
+                      </div>
+                    ) : (
+                      <div>
+                        <span className="text-xs font-bold text-red-400">Masa aktif habis</span>
+                        {item.masaBerlaku && (
+                          <div className="text-[11px] text-gray-500">Berakhir {dur.masaBerlakuFormatted}</div>
+                        )}
+                      </div>
+                    )
+                  ) : (
+                    <span className="text-sm text-gray-300">{item.pendaftaran?.periode?.nama || "-"}</span>
+                  )}
                 </td>
                 <td>
                   <span className="badge badge-success lowercase">{item.user?.username}</span>
                 </td>
                 <td>
-                  {(() => {
-                    const dur = getSantriDurationInfo(item);
-                    return dur.isEffectivelyActive ? (
-                      <div>
-                        <span className="px-2 py-1 rounded-full text-xs font-semibold bg-green-500/20 text-green-400">Aktif</span>
-                        {item.masaBerlaku && (
-                          <div className="text-[11px] text-gray-400 mt-1">s.d. {dur.masaBerlakuFormatted}</div>
-                        )}
-                      </div>
-                    ) : (
-                      <div>
-                        <span className="px-2 py-1 rounded-full text-xs font-semibold bg-red-500/20 text-red-400">Kedaluwarsa</span>
-                        {item.masaBerlaku && (
-                          <div className="text-[11px] text-gray-500 mt-1">Berakhir {dur.masaBerlakuFormatted}</div>
-                        )}
-                      </div>
-                    );
-                  })()}
+                  {dur.isEffectivelyActive ? (
+                    <div>
+                      <span className="px-2 py-1 rounded-full text-xs font-semibold bg-green-500/20 text-green-400">
+                        {dur.isWaitingStart ? "Aktif (Siap Mulai)" : "Aktif"}
+                      </span>
+                      {!isPrivate && (
+                        <div className="text-[11px] text-gray-400 mt-1">Periode berjalan</div>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <span className="px-2 py-1 rounded-full text-xs font-semibold bg-red-500/20 text-red-400">
+                        {isPrivate ? "Kedaluwarsa" : "Nonaktif"}
+                      </span>
+                      {isPrivate && item.masaBerlaku ? (
+                        <div className="text-[11px] text-gray-500 mt-1">Berakhir {dur.masaBerlakuFormatted}</div>
+                      ) : !isPrivate ? (
+                        <div className="text-[11px] text-gray-500 mt-1">Periode tidak aktif</div>
+                      ) : null}
+                    </div>
+                  )}
                 </td>
                 <td className="text-sm">
-                  {item.pendaftaran?.program?.durasiBulan ? `${item.pendaftaran.program.durasiBulan} bulan` : "-"}
+                  {isPrivate ? (
+                    <div>
+                      <div>{item.pendaftaran?.program?.durasiHari || 30} hari</div>
+                      {minPertemuan > 0 && (
+                        <div className="text-[11px] text-gray-400">Min. {minPertemuan}x</div>
+                      )}
+                    </div>
+                  ) : (
+                    item.pendaftaran?.program?.durasiBulan ? `${item.pendaftaran.program.durasiBulan} bulan` : "-"
+                  )}
                 </td>
                 <td className="text-sm">
                   {new Date(item.createdAt).toLocaleDateString('id-ID')}
@@ -450,7 +578,8 @@ export default function DataSantri() {
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

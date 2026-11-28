@@ -49,11 +49,12 @@ export async function GET(req: NextRequest) {
   const activePeriode =
     periodes.find((p) => p.statusAktif) || periodes[0] || null;
   const periodeId = requestedPeriodeId || activePeriode?.id || "";
+  const isPrivateMode = periodeId === "__PRIVATE__";
 
   const [kelasList, pendaftarans] = periodeId
     ? await Promise.all([
         prisma.kelas.findMany({
-          where: { periodeId },
+          where: { periodeId: isPrivateMode ? null : periodeId },
           include: {
             program: { select: { id: true, nama: true } },
             periode: { select: { id: true, nama: true } },
@@ -69,7 +70,12 @@ export async function GET(req: NextRequest) {
           orderBy: [{ program: { nama: "asc" } }, { nama: "asc" }],
         }),
         prisma.pendaftaran.findMany({
-          where: { periodeId, status: "DITERIMA" },
+          where: {
+            ...(isPrivateMode
+              ? { program: { isPrivate: true } }
+              : { periodeId }),
+            status: "DITERIMA",
+          },
           select: {
             id: true,
             namaLengkap: true,
@@ -113,7 +119,7 @@ export async function POST(req: NextRequest) {
     data: {
       nama: String(nama).trim(),
       programId,
-      periodeId,
+      periodeId: periodeId === "__PRIVATE__" ? null : periodeId,
       pengajarId: pengajarId || null,
       jadwal: jadwal ? String(jadwal).trim() : null,
       zoomUrl: zoomUrl ? String(zoomUrl).trim() : null,

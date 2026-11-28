@@ -27,7 +27,6 @@ import {
   FaUndo,
   FaFileImage,
   FaFilePdf,
-  FaCertificate,
   FaPoll,
   FaSlidersH,
 } from "react-icons/fa";
@@ -226,7 +225,7 @@ export default function AdminSyahadahPage() {
 
   const handleTogglePeriodeFlag = async (
     p: PeriodeToggleRow,
-    field: "angketAktif" | "syahadahAktif",
+    field: "angketAktif",
   ) => {
     const nextVal = !p[field];
     setPeriodes((prev) =>
@@ -240,10 +239,7 @@ export default function AdminSyahadahPage() {
     if (res.ok) {
       Toast.fire({
         icon: "success",
-        title:
-          field === "syahadahAktif"
-            ? `Syahadah periode "${p.nama}" ${nextVal ? "DITERBITKAN" : "disembunyikan"}`
-            : `Angket periode "${p.nama}" ${nextVal ? "DIAKTIFKAN" : "dinonaktifkan"}`,
+        title: `Angket periode "${p.nama}" ${nextVal ? "DIAKTIFKAN (syahadah otomatis terbuka setelah isi angket)" : "dinonaktifkan"}`,
       });
     }
   };
@@ -336,15 +332,15 @@ export default function AdminSyahadahPage() {
         </div>
       </div>
 
-      {/* Kontrol Terbit Syahadah & Angket Per Periode */}
+      {/* Kontrol Angket Per Periode (Syahadah Otomatis Terbit) */}
       <div className="no-print card space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-white uppercase tracking-wider">
-              Kontrol Akses Angket &amp; Penerbitan Syahadah per Periode
+              Kontrol Akses Angket &amp; Syahadah Otomatis
             </h2>
             <p className="text-xs text-gray-400">
-              Aktifkan <strong>Angket</strong> di akhir periode agar tombol isi angket muncul di Portal Santri, lalu aktifkan <strong>Terbit Syahadah</strong> saat syahadah siap diunduh.
+              Syahadah <strong>otomatis terbit</strong> setelah santri mengisi angket (tanpa tombol terbit manual). Untuk program reguler, aktifkan <strong>Angket</strong> di akhir periode; untuk program private, angket &amp; syahadah terbuka otomatis setelah memenuhi batas minimal pertemuan.
             </p>
           </div>
           <label className="flex items-center gap-2 text-xs text-gray-200 cursor-pointer bg-black/30 px-3 py-2 rounded-lg border border-border">
@@ -385,17 +381,6 @@ export default function AdminSyahadahPage() {
                   }`}
                 >
                   <FaPoll /> Angket: {p.angketAktif ? "ON" : "OFF"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleTogglePeriodeFlag(p, "syahadahAktif")}
-                  className={`px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1 transition ${
-                    p.syahadahAktif
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                      : "bg-gray-800 text-gray-400"
-                  }`}
-                >
-                  <FaCertificate /> Terbit: {p.syahadahAktif ? "ON" : "OFF"}
                 </button>
               </div>
             </div>

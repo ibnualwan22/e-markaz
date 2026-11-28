@@ -9,15 +9,38 @@ export default async function DashboardOverview() {
     orderBy: { createdAt: 'desc' }
   });
 
-  const periodeFilter = activePeriode ? { periodeId: activePeriode.id } : {};
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
   const santriCount = await prisma.santri.count({
     where: {
-      pendaftaran: periodeFilter
+      OR: [
+        ...(activePeriode
+          ? [
+              {
+                pendaftaran: {
+                  periodeId: activePeriode.id,
+                  status: "DITERIMA",
+                  program: { isPrivate: false },
+                },
+              },
+            ]
+          : []),
+        {
+          isActive: true,
+          pendaftaran: { program: { isPrivate: true }, status: "DITERIMA" },
+          OR: [{ masaBerlaku: null }, { masaBerlaku: { gte: startOfToday } }],
+        },
+      ],
     }
   });
   const pendaftarCount = await prisma.pendaftaran.count({
-    where: { status: "MENUNGGU", ...periodeFilter }
+    where: {
+      status: "MENUNGGU",
+      ...(activePeriode
+        ? { OR: [{ periodeId: activePeriode.id }, { program: { isPrivate: true } }] }
+        : {}),
+    }
   });
   const programCount = await prisma.program.count({ where: { statusAktif: true } });
 

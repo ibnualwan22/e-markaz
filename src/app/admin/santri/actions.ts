@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 
 export async function getSantriGlobal() {
   try {
-    return await prisma.santri.findMany({
+    const rows = await prisma.santri.findMany({
       include: {
         pendaftaran: {
           include: {
@@ -18,11 +18,17 @@ export async function getSantriGlobal() {
             },
           },
         },
+        absensiSantri: {
+          where: { status: "HADIR" },
+          include: {
+            sesi: { select: { programId: true, tanggal: true } },
+          },
+        },
         user: {
           include: {
             pendaftarans: {
               include: {
-                program: { select: { nama: true } },
+                program: { select: { nama: true, isPrivate: true, durasiHari: true } },
                 periode: { select: { nama: true } },
                 kelas: { select: { nama: true } },
               },
@@ -32,6 +38,23 @@ export async function getSantriGlobal() {
         },
       },
       orderBy: { createdAt: "desc" },
+    });
+
+    return rows.map((s) => {
+      const refStart = s.pendaftaran.tanggalMulai || s.pendaftaran.createdAt;
+      const startDay = new Date(
+        refStart.getFullYear(),
+        refStart.getMonth(),
+        refStart.getDate(),
+      );
+      const hadirCount = s.absensiSantri.filter(
+        (a) =>
+          a.sesi.programId === s.pendaftaran.programId &&
+          new Date(a.sesi.tanggal) >= startDay,
+      ).length;
+      const { absensiSantri: _omit, ...rest } = s;
+      void _omit;
+      return { ...rest, hadirCount };
     });
   } catch (error) {
     console.error(error);
@@ -113,8 +136,19 @@ function generateUsername(nama: string, id: string) {
   return `${clean.substring(0, 6)}_${id.substring(id.length - 4)}`;
 }
 
-export async function importSantriData(base64Data: string, programId: string, periodeId: string) {
+export async function importSantriData(base64Data: string, programId: string, periodeId: string | null) {
   try {
+    const program = await prisma.program.findUnique({ where: { id: programId } });
+    if (!program) throw new Error("Program tidak ditemukan");
+    if (!program.isPrivate && !periodeId) {
+      throw new Error("Periode wajib dipilih untuk program reguler");
+    }
+    const periode =
+      !program.isPrivate && periodeId
+        ? await prisma.periode.findUnique({ where: { id: periodeId } })
+        : null;
+    const targetIsActive = program.isPrivate ? true : Boolean(periode?.statusAktif);
+
     const buffer = Buffer.from(base64Data, "base64");
     const wb = xlsx.read(buffer, { type: "buffer" });
     const ws = wb.Sheets[wb.SheetNames[0]];
@@ -160,7 +194,7 @@ export async function importSantriData(base64Data: string, programId: string, pe
           kecamatanId: String(row[8] || "00"),
           detailAlamat: String(row[9] || "-"),
           programId,
-          periodeId,
+          periodeId: program.isPrivate ? null : periodeId,
           status: "DITERIMA",
           kodeUnik: 0,
           totalBiaya: 0
@@ -174,15 +208,23 @@ export async function importSantriData(base64Data: string, programId: string, pe
       const user = await prisma.user.create({
         data: {
           username,
+          namaLengkap: pendaftaran.namaLengkap,
           password: hashedPassword,
           roleId: santriRole.id
         }
       });
 
+      await prisma.pendaftaran.update({
+        where: { id: pendaftaran.id },
+        data: { userId: user.id },
+      });
+
       await prisma.santri.create({
         data: {
           userId: user.id,
-          pendaftaranId: pendaftaran.id
+          pendaftaranId: pendaftaran.id,
+          isActive: targetIsActive,
+          masaBerlaku: null,
         }
       });
 

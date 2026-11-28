@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { Alert, Toast } from "@/lib/swal";
 import { getSesiByProgram, getSantriByProgram, createSesi, saveAbsenSantri } from "./actions";
-import { FaPlus, FaCheck, FaTimes } from "react-icons/fa";
+import { getSantriDurationInfo } from "@/lib/santri-status";
+import { FaPlus, FaCheck } from "react-icons/fa";
 import { useSession } from "next-auth/react";
 
 export default function ManajemenAbsensi() {
@@ -83,12 +84,21 @@ export default function ManajemenAbsensi() {
     // Menyimpan absen santri otomatis mencatat pengajar yang login hadir di sesi ini.
     const res = await saveAbsenSantri(sesiId, listToSave, userSession?.user?.id);
     if (res.success) {
-      Toast.fire({ icon: 'success', title: 'Absensi berhasil disimpan! Kehadiran pengajar tercatat.' });
+      if (res.startedNames && res.startedNames.length > 0) {
+        Toast.fire({
+          icon: 'success',
+          title: `Absensi disimpan! Durasi ${res.durasiHari} hari otomatis dimulai untuk: ${res.startedNames.join(", ")}`,
+        });
+      } else {
+        Toast.fire({ icon: 'success', title: 'Absensi berhasil disimpan! Kehadiran pengajar tercatat.' });
+      }
       loadSesiAndSantri(selectedProgram); // re-sync
     } else {
       Alert.fire('Gagal menyimpan', res.error, 'error');
     }
   };
+
+  const selectedProgramObj = programs.find((p) => p.id === selectedProgram);
 
   return (
     <div>
@@ -111,10 +121,18 @@ export default function ManajemenAbsensi() {
           >
             <option value="">-- Pilih Program --</option>
             {programs.map(p => (
-              <option key={p.id} value={p.id}>{p.nama}</option>
+              <option key={p.id} value={p.id}>
+                {p.nama}{p.isPrivate ? ` [Private · ${p.durasiHari || 30} hari]` : ""}
+              </option>
             ))}
           </select>
         </div>
+        {selectedProgramObj?.isPrivate && (
+          <div className="mt-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+            <strong>Program Private:</strong> Durasi belajar ({selectedProgramObj.durasiHari || 30} hari) untuk tiap santri otomatis mulai berjalan pada saat santri tersebut <strong>pertama kali diabsen HADIR</strong>.
+            {selectedProgramObj.minPertemuan ? ` Syarat minimal pertemuan untuk syahadah: ${selectedProgramObj.minPertemuan}x HADIR.` : ""}
+          </div>
+        )}
       </div>
 
       {selectedProgram && sesiList.length === 0 && (
@@ -170,10 +188,40 @@ export default function ManajemenAbsensi() {
                      ) : (
                        santriList.map((santri, idx) => {
                          const currentStatus = absensiMap[sesi.id]?.[santri.id] || "";
+                         const isPriv = Boolean(santri.pendaftaran?.program?.isPrivate);
+                         const dur = isPriv
+                           ? getSantriDurationInfo({
+                               isActive: santri.isActive,
+                               masaBerlaku: santri.masaBerlaku,
+                               isPrivate: true,
+                               tanggalMulai: santri.pendaftaran?.tanggalMulai,
+                             })
+                           : null;
+                         const minPertemuan = santri.pendaftaran?.program?.minPertemuan || 0;
                          return (
                            <tr key={santri.id}>
                              <td>{idx + 1}</td>
-                             <td className="font-medium text-white">{santri.pendaftaran.namaLengkap}</td>
+                             <td className="font-medium text-white">
+                               <div>{santri.pendaftaran.namaLengkap}</div>
+                               {isPriv && dur && (
+                                 <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                   {dur.isWaitingStart ? (
+                                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
+                                       Belum mulai — absen HADIR ke-1 memulai durasi
+                                     </span>
+                                   ) : (
+                                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">
+                                       Sisa {dur.sisaHari ?? 0} hari (s.d. {dur.masaBerlakuFormatted})
+                                     </span>
+                                   )}
+                                   {minPertemuan > 0 && (
+                                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-semibold">
+                                       Hadir: {santri.hadirCount ?? 0}/{minPertemuan}
+                                     </span>
+                                   )}
+                                 </div>
+                               )}
+                             </td>
                              <td>
                                <div className="flex flex-wrap gap-2">
                                  <button 

@@ -119,6 +119,9 @@ export default async function PortalDashboard() {
         harga: true,
         deskripsi: true,
         durasiBulan: true,
+        isPrivate: true,
+        durasiHari: true,
+        minPertemuan: true,
       },
       orderBy: { nama: "asc" },
     }),
@@ -155,13 +158,17 @@ export default async function PortalDashboard() {
   const durationInfo = getSantriDurationInfo({
     isActive: santriData.isActive,
     masaBerlaku: santriData.masaBerlaku,
+    isPrivate: Boolean(santriData.pendaftaran.program.isPrivate),
+    tanggalMulai: santriData.pendaftaran.tanggalMulai,
+    periodeStatusAktif: santriData.pendaftaran.periode?.statusAktif,
+    pendaftaranStatus: santriData.pendaftaran.status,
   });
 
   // Kecualikan periode yang SUDAH diikuti santri (DITERIMA / MENUNGGU)
   const enrolledPeriodeIds = new Set(
     allUserPendaftarans
-      .filter((p) => p.status === "DITERIMA" || p.status === "MENUNGGU")
-      .map((p) => p.periodeId),
+      .filter((p) => (p.status === "DITERIMA" || p.status === "MENUNGGU") && p.periodeId)
+      .map((p) => p.periodeId as string),
   );
   const availablePeriodes = openPendaftaranPeriodes.filter(
     (p) => !enrolledPeriodeIds.has(p.id),
@@ -175,15 +182,19 @@ export default async function PortalDashboard() {
     ? {
         id: pendingDuRow.id,
         programNama: pendingDuRow.program.nama,
-        periodeNama: pendingDuRow.periode.nama,
+        periodeNama: pendingDuRow.program.isPrivate
+          ? `Program Private (${pendingDuRow.program.durasiHari || 30} hari)`
+          : pendingDuRow.periode?.nama || "-",
         totalBiaya: pendingDuRow.totalBiaya,
         kodeUnik: pendingDuRow.kodeUnik,
-        buktiTransferUrl: pendingDuRow.buktiTransferUrl,
         createdAt: pendingDuRow.createdAt.toISOString(),
       }
     : null;
 
   // Susun daftar Syahadah untuk seluruh pendaftaran DITERIMA milik santri
+  // Syahadah otomatis terbit (tanpa syarat toggle terbit manual):
+  // - Reguler: saat angket periode dibuka & santri selesai isi angket
+  // - Private: saat jumlah HADIR >= minPertemuan & santri selesai isi angket
   const tplMap = new Map(syahadahTemplates.map((t) => [t.programKey, t]));
   const globalTpl = tplMap.get("GLOBAL") ?? null;
 
@@ -192,14 +203,49 @@ export default async function PortalDashboard() {
     .map((p) => {
       const progTpl = tplMap.get(p.programId) ?? null;
       const effectiveTpl = progTpl || globalTpl;
+      const isPrivate = Boolean(p.program.isPrivate);
+      const minPertemuan = p.program.minPertemuan ?? 0;
+
+      const refStart = p.tanggalMulai || p.createdAt;
+      const startDay = new Date(
+        refStart.getFullYear(),
+        refStart.getMonth(),
+        refStart.getDate(),
+      );
+      const jumlahHadir = santriData.absensiSantri.filter(
+        (a) =>
+          a.status === "HADIR" &&
+          a.sesi.programId === p.programId &&
+          new Date(a.sesi.tanggal) >= startDay,
+      ).length;
+
+      const periodeNama = isPrivate
+        ? `Program Private (${p.program.durasiHari || 30} hari)`
+        : p.periode?.nama || "-";
+
+      const periodeAwalArab = p.periode
+        ? p.periode.periodeAwalArab || fallbackArabicDate(p.periode.tanggalBuka)
+        : fallbackArabicDate(p.tanggalMulai || p.createdAt);
+      const periodeAkhirArab = p.periode
+        ? p.periode.periodeAkhirArab || fallbackArabicDate(p.periode.tanggalTutup)
+        : fallbackArabicDate(p.tanggalSelesai || new Date());
+      const tglCetakArab = p.periode
+        ? p.periode.tglCetakArab ||
+          progTpl?.tanggalTerbit ||
+          globalTpl?.tanggalTerbit ||
+          fallbackArabicDate(p.periode.tanggalTutup)
+        : fallbackArabicDate(p.tanggalSelesai || new Date());
+
       return {
         pendaftaranId: p.id,
         namaLengkap: p.namaLengkap,
         programId: p.programId,
         programNama: p.program.nama,
-        periodeNama: p.periode.nama,
-        angketAktif: Boolean(p.periode.angketAktif),
-        syahadahAktif: Boolean(p.periode.syahadahAktif),
+        periodeNama,
+        isPrivate,
+        jumlahHadir,
+        minPertemuan,
+        angketAktif: isPrivate ? jumlahHadir >= minPertemuan : Boolean(p.periode?.angketAktif),
         wajibAngket: progTpl?.wajibAngket ?? globalTpl?.wajibAngket ?? true,
         sudahIsiAngket: Boolean(p.angketRespon),
         docData: {
@@ -207,15 +253,9 @@ export default async function PortalDashboard() {
           nama: p.namaLengkap,
           programIndo: p.program.nama,
           programArab: p.program.namaArab || p.program.nama,
-          periodeAwalArab:
-            p.periode.periodeAwalArab || fallbackArabicDate(p.periode.tanggalBuka),
-          periodeAkhirArab:
-            p.periode.periodeAkhirArab || fallbackArabicDate(p.periode.tanggalTutup),
-          tglCetakArab:
-            p.periode.tglCetakArab ||
-            progTpl?.tanggalTerbit ||
-            globalTpl?.tanggalTerbit ||
-            fallbackArabicDate(p.periode.tanggalTutup),
+          periodeAwalArab,
+          periodeAkhirArab,
+          tglCetakArab,
           nilai: p.nilaiAkumulatif,
           isMusyarokah: p.isMusyarokah,
         },
@@ -264,7 +304,9 @@ export default async function PortalDashboard() {
   const riwayatItems: PortalRiwayatItem[] = allUserPendaftarans.map((p) => ({
     id: p.id,
     programNama: p.program.nama,
-    periodeNama: p.periode.nama,
+    periodeNama: p.program.isPrivate
+      ? `Program Private (${p.program.durasiHari || 30} hari)`
+      : p.periode?.nama || "-",
     status: p.status,
     isDaftarUlang: p.isDaftarUlang,
     kelasNama: p.kelas?.nama || null,
@@ -310,32 +352,30 @@ export default async function PortalDashboard() {
               (kode unik Rp {santriData.pendaftaran.kodeUnik})
             </span>
           </p>
-          {santriData.pendaftaran.buktiTransferUrl ? (
-            <p className="text-sm text-emerald-400 mb-4">
-              ✓ Bukti transfer Anda telah diterima dan sedang diverifikasi admin.
+          <div className="bg-black/30 rounded-lg p-4 mb-4">
+            <p className="text-sm text-gray-400">Transfer ke:</p>
+            <p className="font-semibold text-white">
+              Bank BRI: 0555-0100-1126-567
             </p>
-          ) : (
-            <div className="bg-black/30 rounded-lg p-4 mb-4">
-              <p className="text-sm text-gray-400">Transfer ke:</p>
-              <p className="font-semibold text-white">
-                Bank BRI: 0555-0100-1126-567
-              </p>
-              <p className="text-sm text-gray-400">a.n. Markaz Arabiyah</p>
-            </div>
-          )}
+            <p className="text-sm text-gray-400">a.n. Markaz Arabiyah</p>
+            <p className="text-xs text-gray-400 mt-2">
+              Setelah transfer, konfirmasi manual ke WhatsApp Admin agar akun segera diaktifkan.
+            </p>
+          </div>
           <a
             href={`https://wa.me/628980837788?text=${encodeURIComponent(`Assalamu'alaikum, saya ${santriData.pendaftaran.namaLengkap} sudah melakukan pembayaran pendaftaran sebesar Rp ${santriData.pendaftaran.totalBiaya.toLocaleString("id-ID")} untuk program ${santriData.pendaftaran.program.nama}. Mohon konfirmasi.`)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-primary inline-flex items-center gap-2"
           >
-            Konfirmasi via WhatsApp
+            <FaWhatsapp /> Konfirmasi via WhatsApp
           </a>
         </div>
       )}
 
       {/* Hub Utama: Status Durasi + Lanjut Periode + Syahadah & Angket + Riwayat */}
       <PortalActionHub
+        santriNama={santriData.pendaftaran.namaLengkap}
         durationInfo={durationInfo}
         availablePeriodes={availablePeriodes}
         hasAnyOpenPendaftaran={openPendaftaranPeriodes.length > 0}
@@ -357,7 +397,9 @@ export default async function PortalDashboard() {
               {santriData.pendaftaran.program.nama}
             </p>
             <p className="text-gray-400">
-              {santriData.pendaftaran.periode.nama}
+              {santriData.pendaftaran.program.isPrivate
+                ? `Program Private (${santriData.pendaftaran.program.durasiHari || 30} hari)`
+                : santriData.pendaftaran.periode?.nama || "-"}
               {santriData.pendaftaran.kelas
                 ? ` · Kelas ${santriData.pendaftaran.kelas.nama}`
                 : ""}

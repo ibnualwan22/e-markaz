@@ -23,16 +23,11 @@ export async function POST(req: NextRequest) {
       programId,
       username,
       password,
-      buktiTransferUrl,
     } = body;
 
     // Validasi basic
-    if (!namaLengkap || !periodeId || !programId || !username || !password) {
-      return NextResponse.json({ error: "Data wajib belum lengkap (nama, periode, program, username, password)" }, { status: 400 });
-    }
-
-    if (!buktiTransferUrl || typeof buktiTransferUrl !== "string" || !buktiTransferUrl.trim()) {
-      return NextResponse.json({ error: "Bukti transfer wajib diunggah sebelum mengirim pendaftaran" }, { status: 400 });
+    if (!namaLengkap || !programId || !username || !password) {
+      return NextResponse.json({ error: "Data wajib belum lengkap (nama, program, username, password)" }, { status: 400 });
     }
 
     if (password.length < 6) {
@@ -56,16 +51,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Username sudah digunakan, silakan pilih username lain" }, { status: 400 });
     }
 
-    // Ambil harga dan nama program + periode
+    // Ambil harga dan nama program + periode (khusus program reguler)
     const program = await prisma.program.findUnique({
       where: { id: programId }
     });
     if (!program) {
       return NextResponse.json({ error: "Program tidak ditemukan" }, { status: 404 });
     }
-    const periode = await prisma.periode.findUnique({
-      where: { id: periodeId }
-    });
+
+    let finalPeriodeId: string | null = null;
+    let periodeNama = program.isPrivate
+      ? `Program Private (Durasi ${program.durasiHari || 30} hari)`
+      : "-";
+
+    if (!program.isPrivate) {
+      if (!periodeId) {
+        return NextResponse.json({ error: "Periode pendaftaran wajib dipilih untuk program reguler" }, { status: 400 });
+      }
+      const periode = await prisma.periode.findUnique({
+        where: { id: periodeId }
+      });
+      if (!periode) {
+        return NextResponse.json({ error: "Periode tidak ditemukan" }, { status: 404 });
+      }
+      finalPeriodeId = periode.id;
+      periodeNama = periode.nama;
+    }
 
     // Hash password
     const passwordHash = await bcrypt.hash(password, 10);
@@ -103,14 +114,14 @@ export async function POST(req: NextRequest) {
           kotaId,
           kecamatanId,
           detailAlamat,
-          periodeId,
+          periodeId: finalPeriodeId,
           programId,
           status: "MENUNGGU",
           kodeUnik,
           totalBiaya,
           username,
           passwordHash,
-          buktiTransferUrl: buktiTransferUrl.trim(),
+          buktiTransferUrl: null,
           isDaftarUlang: false,
           userId: user.id,
         }
@@ -132,7 +143,7 @@ export async function POST(req: NextRequest) {
       const pesan = formatPesanPendaftaran(
         namaLengkap,
         program.nama,
-        periode?.nama || "-",
+        periodeNama,
         totalBiaya,
         kodeUnik,
         username

@@ -38,6 +38,7 @@ import {
   FaHistory,
   FaChalkboardTeacher,
   FaVideo,
+  FaWhatsapp,
 } from "react-icons/fa";
 
 export type PortalSyahadahItem = {
@@ -46,8 +47,10 @@ export type PortalSyahadahItem = {
   programId: string;
   programNama: string;
   periodeNama: string;
+  isPrivate: boolean;
+  jumlahHadir: number;
+  minPertemuan: number;
   angketAktif: boolean;
-  syahadahAktif: boolean;
   wajibAngket: boolean;
   sudahIsiAngket: boolean;
   docData: SyahadahOnlineDocData;
@@ -85,11 +88,11 @@ export type PortalPendingDaftarUlang = {
   periodeNama: string;
   totalBiaya: number;
   kodeUnik: number;
-  buktiTransferUrl: string | null;
   createdAt: string;
 };
 
 export default function PortalActionHub({
+  santriNama,
   durationInfo,
   availablePeriodes,
   hasAnyOpenPendaftaran,
@@ -99,6 +102,7 @@ export default function PortalActionHub({
   riwayatItems,
   pertanyaanList,
 }: {
+  santriNama: string;
   durationInfo: SantriDurationInfo;
   availablePeriodes: { id: string; nama: string }[];
   hasAnyOpenPendaftaran: boolean;
@@ -108,6 +112,9 @@ export default function PortalActionHub({
     harga: number;
     deskripsi: string | null;
     durasiBulan: number;
+    isPrivate: boolean;
+    durasiHari: number | null;
+    minPertemuan: number | null;
   }[];
   pendingDaftarUlang: PortalPendingDaftarUlang | null;
   syahadahItems: PortalSyahadahItem[];
@@ -123,8 +130,6 @@ export default function PortalActionHub({
     availablePeriodes.length === 1 ? availablePeriodes[0].id : "",
   );
   const [duProgramId, setDuProgramId] = useState("");
-  const [duBuktiUrl, setDuBuktiUrl] = useState("");
-  const [duUploading, setDuUploading] = useState(false);
   const [duSubmitting, setDuSubmitting] = useState(false);
 
   // --- State Modal Angket ---
@@ -191,59 +196,20 @@ export default function PortalActionHub({
   }, [previewSyahadah]);
 
   const selectedDuProgram = activePrograms.find((p) => p.id === duProgramId);
-
-  const handleUploadDuBukti = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      Alert.fire(
-        "Format Salah",
-        "File harus berupa gambar (JPG/PNG/WebP).",
-        "warning",
-      );
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      Alert.fire("File Terlalu Besar", "Ukuran gambar maksimal 5 MB.", "warning");
-      return;
-    }
-    setDuUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok || !data.url)
-        throw new Error(data.error || "Gagal upload bukti");
-      setDuBuktiUrl(data.url);
-    } catch (err: unknown) {
-      Alert.fire(
-        "Gagal Upload",
-        err instanceof Error ? err.message : "Gagal upload",
-        "error",
-      );
-    } finally {
-      setDuUploading(false);
-      e.target.value = "";
-    }
-  };
+  const isDuPrivate = Boolean(selectedDuProgram?.isPrivate);
+  const hasActivePrivatePrograms = activePrograms.some((p) => p.isPrivate);
+  const canOpenDaftarUlang = availablePeriodes.length > 0 || hasActivePrivatePrograms;
 
   const handleSubmitDaftarUlang = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!duPeriodeId || !duProgramId) {
-      Alert.fire(
-        "Belum Lengkap",
-        "Pilih periode dan program terlebih dahulu.",
-        "warning",
-      );
+    if (!duProgramId) {
+      Alert.fire("Belum Lengkap", "Pilih program terlebih dahulu.", "warning");
       return;
     }
-    if (!duBuktiUrl) {
+    if (!isDuPrivate && !duPeriodeId) {
       Alert.fire(
-        "Bukti Transfer Wajib",
-        "Mohon unggah foto bukti transfer terlebih dahulu.",
+        "Belum Lengkap",
+        "Pilih periode terlebih dahulu untuk program reguler.",
         "warning",
       );
       return;
@@ -254,9 +220,8 @@ export default function PortalActionHub({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          periodeId: duPeriodeId,
+          periodeId: isDuPrivate ? null : duPeriodeId,
           programId: duProgramId,
-          buktiTransferUrl: duBuktiUrl,
         }),
       });
       const json = await res.json();
@@ -264,12 +229,28 @@ export default function PortalActionHub({
         throw new Error(json.error || "Gagal mengirim pendaftaran ulang");
       setShowDaftarUlang(false);
       setDuProgramId("");
-      setDuBuktiUrl("");
-      await Alert.fire(
-        "Daftar Ulang Terkirim!",
-        "Bukti transfer Anda telah diterima dan sedang menunggu verifikasi admin.",
-        "success",
+      const totalBiaya = json.data?.totalBiaya ?? selectedDuProgram?.harga ?? 0;
+      const kodeUnik = json.data?.kodeUnik ?? 0;
+      const waText = encodeURIComponent(
+        `Assalamu'alaikum Admin E-Markaz, saya ${santriNama} telah mengajukan daftar ulang program ${selectedDuProgram?.nama || ""} sebesar Rp ${Number(totalBiaya).toLocaleString("id-ID")} (kode unik ${kodeUnik}). Mohon verifikasinya.`,
       );
+      await Alert.fire({
+        icon: "success",
+        title: "Daftar Ulang Terkirim!",
+        html: `
+          <div class="text-left text-sm space-y-3 mt-3">
+            <p>Silakan transfer biaya daftar ulang lalu konfirmasi manual ke WhatsApp Admin:</p>
+            <div class="bg-black/40 rounded-lg p-3 space-y-1">
+              <p>Bank BRI: <b class="text-white">0555-0100-1126-567</b> (a.n. Markaz Arabiyah)</p>
+              <p>Total Transfer: <b class="text-blue-400 text-base">Rp ${Number(totalBiaya).toLocaleString("id-ID")}</b> <span class="text-xs text-gray-400">(kode unik ${kodeUnik})</span></p>
+            </div>
+            <a href="https://wa.me/628980837788?text=${waText}" target="_blank" rel="noopener noreferrer" class="block w-full text-center py-2 px-4 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold">
+              Konfirmasi via WhatsApp Admin
+            </a>
+          </div>
+        `,
+        confirmButtonText: "Tutup",
+      });
       router.refresh();
     } catch (err: unknown) {
       Alert.fire(
@@ -376,13 +357,9 @@ export default function PortalActionHub({
       setJawaban({});
       Toast.fire({
         icon: "success",
-        title: updatedItem.syahadahAktif
-          ? "Terima kasih! Syahadah Anda kini terbuka."
-          : "Terima kasih! Angket Anda telah tercatat.",
+        title: "Terima kasih! Syahadah Anda kini otomatis terbuka.",
       });
-      if (updatedItem.syahadahAktif) {
-        setPreviewSyahadah(updatedItem);
-      }
+      setPreviewSyahadah(updatedItem);
       router.refresh();
     } catch (err: unknown) {
       Alert.fire(
@@ -426,16 +403,29 @@ export default function PortalActionHub({
                 }`}
               >
                 {durationInfo.isEffectivelyActive ? (
-                  <>
-                    <FaCheckCircle /> Status: Santri Aktif
-                  </>
+                  durationInfo.isWaitingStart ? (
+                    <>
+                      <FaCheckCircle /> Status: Santri Private Aktif (Menunggu Pertemuan ke-1)
+                    </>
+                  ) : (
+                    <>
+                      <FaCheckCircle /> Status: Santri Aktif
+                    </>
+                  )
                 ) : (
                   <>
-                    <FaClock /> Status: Masa Aktif Berakhir / Nonaktif
+                    <FaClock /> Status:{" "}
+                    {durationInfo.isPrivate
+                      ? "Masa Aktif Berakhir / Nonaktif"
+                      : "Nonaktif (Periode Tidak Aktif)"}
                   </>
                 )}
               </span>
-              {durationInfo.masaBerlakuFormatted !== "-" && (
+              {durationInfo.isWaitingStart ? (
+                <span className="text-xs text-amber-300">
+                  Durasi belajar otomatis mulai dihitung saat pertemuan pertama Anda diabsen HADIR.
+                </span>
+              ) : durationInfo.masaBerlakuFormatted !== "-" ? (
                 <span className="text-xs text-gray-300">
                   Berlaku s.d.{" "}
                   <strong className="text-white">
@@ -445,17 +435,19 @@ export default function PortalActionHub({
                     ? ` (sisa ${durationInfo.sisaHari} hari)`
                     : ""}
                 </span>
-              )}
+              ) : null}
             </div>
             <h3 className="text-lg font-bold text-white">
-              Lanjut Program / Daftar Ulang Periode Berikutnya
+              Lanjut Program / Daftar Ulang
             </h3>
             <p className="text-sm text-gray-400">
               {availablePeriodes.length > 0
-                ? `Periode pendaftaran baru dibuka: ${availablePeriodes.map((p) => p.nama).join(", ")}. Anda dapat melanjutkan program langsung tanpa membuat akun baru.`
-                : hasAnyOpenPendaftaran
-                  ? "Anda sudah terdaftar di seluruh periode pendaftaran yang sedang dibuka saat ini."
-                  : "Saat ini belum ada periode pendaftaran baru yang dibuka oleh admin."}
+                ? `Periode pendaftaran baru dibuka: ${availablePeriodes.map((p) => p.nama).join(", ")}${hasActivePrivatePrograms ? " (+ Program Private fleksibel)" : ""}. Anda dapat melanjutkan program langsung tanpa membuat akun baru.`
+                : hasActivePrivatePrograms
+                  ? "Anda dapat mendaftar Program Private kapan saja tanpa menunggu periode reguler."
+                  : hasAnyOpenPendaftaran
+                    ? "Anda sudah terdaftar di seluruh periode pendaftaran yang sedang dibuka saat ini."
+                    : "Saat ini belum ada periode pendaftaran baru yang dibuka oleh admin."}
             </p>
           </div>
 
@@ -464,7 +456,7 @@ export default function PortalActionHub({
               <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-yellow-500/20 border border-yellow-500/30 text-yellow-300 text-xs font-bold">
                 <FaClock /> Daftar Ulang Menunggu Verifikasi
               </span>
-            ) : availablePeriodes.length > 0 ? (
+            ) : canOpenDaftarUlang ? (
               <button
                 type="button"
                 onClick={() => {
@@ -477,10 +469,12 @@ export default function PortalActionHub({
                 }}
                 className="btn btn-primary inline-flex items-center gap-2 text-sm font-bold"
               >
-                <FaRedo /> Lanjut ke{" "}
+                <FaRedo />{" "}
                 {availablePeriodes.length === 1
-                  ? availablePeriodes[0].nama
-                  : "Periode Baru"}
+                  ? `Lanjut ke ${availablePeriodes[0].nama}`
+                  : availablePeriodes.length > 1
+                    ? "Lanjut Program / Periode Baru"
+                    : "Daftar Program Private"}
               </button>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gray-800/80 text-gray-400 text-xs font-semibold">
@@ -496,7 +490,7 @@ export default function PortalActionHub({
           <div className="mt-4 pt-4 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm bg-black/25 rounded-lg p-4">
             <div className="space-y-1">
               <p className="text-yellow-400 font-semibold">
-                Pengajuan Daftar Ulang Sedang Diverifikasi Admin
+                Pengajuan Daftar Ulang Sedang Menunggu Verifikasi Admin
               </p>
               <p className="text-gray-300">
                 Program:{" "}
@@ -506,21 +500,21 @@ export default function PortalActionHub({
                 · {pendingDaftarUlang.periodeNama}
               </p>
               <p className="text-xs text-gray-400">
-                Total tercatat: Rp{" "}
-                {pendingDaftarUlang.totalBiaya.toLocaleString("id-ID")} (kode
-                unik {pendingDaftarUlang.kodeUnik})
+                Transfer ke BRI 0555-0100-1126-567 a.n. Markaz Arabiyah sebesar{" "}
+                <strong className="text-white">
+                  Rp {pendingDaftarUlang.totalBiaya.toLocaleString("id-ID")}
+                </strong>{" "}
+                (kode unik {pendingDaftarUlang.kodeUnik})
               </p>
             </div>
-            {pendingDaftarUlang.buktiTransferUrl && (
-              <a
-                href={pendingDaftarUlang.buktiTransferUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-blue-400 hover:underline font-semibold shrink-0"
-              >
-                Lihat Bukti Transfer Anda ↗
-              </a>
-            )}
+            <a
+              href={`https://wa.me/628980837788?text=${encodeURIComponent(`Assalamu'alaikum Admin E-Markaz, saya ${santriNama} sudah transfer daftar ulang program ${pendingDaftarUlang.programNama} sebesar Rp ${pendingDaftarUlang.totalBiaya.toLocaleString("id-ID")} (kode unik ${pendingDaftarUlang.kodeUnik}). Mohon verifikasinya.`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+            >
+              <FaWhatsapp /> Konfirmasi via WA
+            </a>
           </div>
         )}
       </div>
@@ -539,7 +533,7 @@ export default function PortalActionHub({
               Angket Evaluasi &amp; Syahadah Santri
             </h3>
             <p className="text-xs text-gray-400">
-              Isi angket evaluasi saat dibuka di akhir periode untuk membuka dan mengunduh Syahadah F4 Landscape Anda.
+              Syahadah otomatis diterbitkan setelah Anda mengisi angket evaluasi (untuk program private setelah memenuhi batas minimal pertemuan).
             </p>
           </div>
         </div>
@@ -551,16 +545,21 @@ export default function PortalActionHub({
         ) : (
           <div className="space-y-3">
             {syahadahItems.map((item) => {
-              const angketDibuka = item.angketAktif || item.syahadahAktif;
-              const perluAngket =
+              const memenuhiPertemuan =
+                !item.isPrivate || item.jumlahHadir >= item.minPertemuan;
+              const syaratAngketTerpenuhi =
+                !item.wajibAngket ||
+                item.sudahIsiAngket ||
+                pertanyaanList.length === 0;
+              const bisaIsiAngket =
+                memenuhiPertemuan &&
+                item.angketAktif &&
                 !item.sudahIsiAngket &&
-                pertanyaanList.length > 0 &&
-                (item.angketAktif || (item.syahadahAktif && item.wajibAngket));
+                pertanyaanList.length > 0;
+              // Syahadah otomatis terbuka jika syarat pertemuan terpenuhi & (angket dibuka atau sudah isi angket) & syarat angket terpenuhi
               const bisaBukaSyahadah =
-                item.syahadahAktif &&
-                (!item.wajibAngket ||
-                  item.sudahIsiAngket ||
-                  pertanyaanList.length === 0);
+                memenuhiPertemuan &&
+                (item.sudahIsiAngket || (item.angketAktif && syaratAngketTerpenuhi));
 
               return (
                 <div
@@ -572,9 +571,26 @@ export default function PortalActionHub({
                       <span className="font-bold text-white">
                         {item.programNama}
                       </span>
-                      <span className="text-xs px-2.5 py-0.5 rounded-full bg-gray-800 text-gray-300">
+                      <span
+                        className={`text-xs px-2.5 py-0.5 rounded-full ${
+                          item.isPrivate
+                            ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                            : "bg-gray-800 text-gray-300"
+                        }`}
+                      >
                         {item.periodeNama}
                       </span>
+                      {item.isPrivate && item.minPertemuan > 0 && (
+                        <span
+                          className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
+                            memenuhiPertemuan
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-sky-500/15 text-sky-300"
+                          }`}
+                        >
+                          Pertemuan: {item.jumlahHadir} / {item.minPertemuan}
+                        </span>
+                      )}
                       {item.sudahIsiAngket && (
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
                           ✓ Angket Terisi
@@ -582,34 +598,31 @@ export default function PortalActionHub({
                       )}
                     </div>
 
-                    {bisaBukaSyahadah ? (
+                    {!memenuhiPertemuan ? (
+                      <p className="text-xs text-sky-300 flex items-center gap-1.5">
+                        <FaLock /> Kehadiran Anda {item.jumlahHadir} dari minimal {item.minPertemuan} pertemuan untuk membuka angket &amp; syahadah.
+                      </p>
+                    ) : bisaBukaSyahadah ? (
                       <p className="text-xs text-emerald-400 flex items-center gap-1.5">
-                        <FaCheckCircle /> Syahadah sudah terbuka &amp; siap diunduh (PDF / PNG)!
+                        <FaCheckCircle /> Syahadah sudah terbuka otomatis &amp; siap diunduh (PDF / PNG)!
                       </p>
-                    ) : perluAngket ? (
+                    ) : bisaIsiAngket ? (
                       <p className="text-xs text-amber-400 flex items-center gap-1.5">
-                        <FaLock />{" "}
-                        {item.syahadahAktif
-                          ? "Isi angket evaluasi sekarang untuk langsung membuka syahadah Anda."
-                          : "Angket evaluasi akhir periode sudah dibuka — silakan isi sekarang."}
-                      </p>
-                    ) : item.sudahIsiAngket && !item.syahadahAktif ? (
-                      <p className="text-xs text-sky-400">
-                        Terima kasih telah mengisi angket! Syahadah akan tampil otomatis setelah diterbitkan admin.
-                      </p>
-                    ) : !angketDibuka ? (
-                      <p className="text-xs text-gray-400">
-                        Angket &amp; Syahadah akan dibuka oleh admin pada akhir periode.
+                        <FaLock /> Isi angket evaluasi sekarang untuk langsung membuka &amp; mengunduh syahadah Anda.
                       </p>
                     ) : (
                       <p className="text-xs text-gray-400">
-                        Syahadah belum diterbitkan oleh admin.
+                        Angket evaluasi akan dibuka oleh admin pada akhir periode. Setelah mengisi angket, syahadah otomatis terbuka.
                       </p>
                     )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {perluAngket ? (
+                    {!memenuhiPertemuan ? (
+                      <span className="px-3 py-1.5 rounded-lg bg-sky-950/60 border border-sky-700/40 text-sky-300 text-xs font-semibold">
+                        Kurang {item.minPertemuan - item.jumlahHadir} pertemuan lagi
+                      </span>
+                    ) : bisaIsiAngket ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -618,10 +631,7 @@ export default function PortalActionHub({
                         }}
                         className="btn bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-2"
                       >
-                        <FaClipboardCheck />{" "}
-                        {item.syahadahAktif
-                          ? "Isi Angket & Buka Syahadah"
-                          : "Isi Angket Evaluasi"}
+                        <FaClipboardCheck /> Isi Angket &amp; Buka Syahadah
                       </button>
                     ) : bisaBukaSyahadah ? (
                       <>
@@ -643,7 +653,7 @@ export default function PortalActionHub({
                       </>
                     ) : (
                       <span className="px-3 py-1.5 rounded-lg bg-gray-800 text-gray-400 text-xs font-semibold">
-                        {item.sudahIsiAngket ? "Menunggu Terbit" : "Belum Dibuka"}
+                        Menunggu Angket Dibuka
                       </span>
                     )}
                   </div>
@@ -763,34 +773,8 @@ export default function PortalActionHub({
 
             <form onSubmit={handleSubmitDaftarUlang} className="space-y-4">
               <p className="text-xs text-gray-400">
-                Data diri Anda otomatis diambil dari akun santri. Hanya periode pendaftaran baru yang belum Anda ikuti yang ditampilkan di bawah.
+                Data diri Anda otomatis diambil dari akun santri. Pilih program yang ingin diikuti lalu konfirmasi pembayaran via WhatsApp Admin.
               </p>
-
-              <div className="form-group mb-0">
-                <label className="form-label">
-                  Periode Pendaftaran Aktif{" "}
-                  <span className="text-red-500">*</span>
-                </label>
-                {availablePeriodes.length === 1 ? (
-                  <div className="form-control bg-gray-800/60 text-green-400 font-semibold">
-                    {availablePeriodes[0].nama}
-                  </div>
-                ) : (
-                  <select
-                    value={duPeriodeId}
-                    onChange={(e) => setDuPeriodeId(e.target.value)}
-                    required
-                    className="form-control"
-                  >
-                    <option value="">-- Pilih Periode Baru --</option>
-                    {availablePeriodes.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nama}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
 
               <div className="form-group mb-0">
                 <label className="form-label">
@@ -803,14 +787,59 @@ export default function PortalActionHub({
                   className="form-control"
                 >
                   <option value="">-- Pilih Program --</option>
-                  {activePrograms.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nama} ({p.durasiBulan} bln) — Rp{" "}
-                      {p.harga.toLocaleString("id-ID")}
-                    </option>
-                  ))}
+                  {activePrograms
+                    .filter((p) => p.isPrivate || availablePeriodes.length > 0)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nama}{" "}
+                        {p.isPrivate
+                          ? `[Private · ${p.durasiHari || 30} hari]`
+                          : `(${p.durasiBulan} bln)`}{" "}
+                        — Rp {p.harga.toLocaleString("id-ID")}
+                      </option>
+                    ))}
                 </select>
               </div>
+
+              {isDuPrivate ? (
+                <div className="bg-amber-950/30 border border-amber-600/40 rounded-lg p-3 text-xs text-amber-200">
+                  <strong>Program Private (Non-Periode):</strong> Masa aktif{" "}
+                  <strong>{selectedDuProgram?.durasiHari || 30} hari</strong> akan otomatis mulai berjalan saat pertemuan pertama Anda diabsen HADIR.
+                  {selectedDuProgram?.minPertemuan
+                    ? ` Syarat syahadah: minimal ${selectedDuProgram.minPertemuan} pertemuan.`
+                    : ""}
+                </div>
+              ) : (
+                <div className="form-group mb-0">
+                  <label className="form-label">
+                    Periode Pendaftaran Aktif{" "}
+                    <span className="text-red-500">*</span>
+                  </label>
+                  {availablePeriodes.length === 1 ? (
+                    <div className="form-control bg-gray-800/60 text-green-400 font-semibold">
+                      {availablePeriodes[0].nama}
+                    </div>
+                  ) : availablePeriodes.length > 1 ? (
+                    <select
+                      value={duPeriodeId}
+                      onChange={(e) => setDuPeriodeId(e.target.value)}
+                      required
+                      className="form-control"
+                    >
+                      <option value="">-- Pilih Periode Baru --</option>
+                      {availablePeriodes.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nama}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="text-xs text-gray-400">
+                      Tidak ada periode reguler yang tersedia — silakan pilih Program Private.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {selectedDuProgram && (
                 <div className="bg-blue-900/20 border border-blue-800 rounded-lg p-3 text-xs text-blue-200 space-y-1">
@@ -819,47 +848,20 @@ export default function PortalActionHub({
                   )}
                   <p className="font-bold text-white">
                     Biaya: Rp {selectedDuProgram.harga.toLocaleString("id-ID")}{" "}
-                    · Durasi: {selectedDuProgram.durasiBulan} bulan
+                    ·{" "}
+                    {selectedDuProgram.isPrivate
+                      ? `Durasi: ${selectedDuProgram.durasiHari || 30} hari`
+                      : `Durasi: ${selectedDuProgram.durasiBulan} bulan`}
                   </p>
                 </div>
               )}
 
-              <div className="bg-yellow-900/20 border border-yellow-700/50 rounded-lg p-4 space-y-3 text-xs">
+              <div className="bg-yellow-900/20 border border-yellow-700/50 rounded-lg p-4 space-y-2 text-xs">
                 <p className="text-gray-300">
-                  Transfer ke <strong>Bank BRI 0555-0100-1126-567</strong> a.n.{" "}
-                  <strong>Markaz Arabiyah</strong>, lalu unggah bukti transfer di
-                  bawah ini:
+                  Setelah klik <strong>Kirim Daftar Ulang</strong>, transfer biaya (+ kode unik 3 digit) ke{" "}
+                  <strong>Bank BRI 0555-0100-1126-567</strong> a.n.{" "}
+                  <strong>Markaz Arabiyah</strong>, lalu konfirmasi manual melalui WhatsApp Admin (<strong>0898-0837-788</strong>).
                 </p>
-                <div>
-                  <label className="form-label text-xs">
-                    Foto Bukti Transfer <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleUploadDuBukti}
-                    disabled={duUploading}
-                    className="form-control text-xs file:bg-primary file:border-none file:px-3 file:py-1 file:rounded file:text-white file:mr-3"
-                  />
-                  {duUploading && (
-                    <p className="text-blue-400 mt-1">
-                      Mengunggah bukti transfer...
-                    </p>
-                  )}
-                  {duBuktiUrl && (
-                    <div className="mt-2 flex items-center gap-3 bg-black/30 p-2 rounded border border-green-700/50">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={duBuktiUrl}
-                        alt="Bukti Transfer"
-                        className="w-16 h-16 object-cover rounded"
-                      />
-                      <span className="text-green-400 font-semibold">
-                        ✓ Bukti transfer siap dikirim
-                      </span>
-                    </div>
-                  )}
-                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-border">
@@ -872,7 +874,7 @@ export default function PortalActionHub({
                 </button>
                 <button
                   type="submit"
-                  disabled={duSubmitting || duUploading}
+                  disabled={duSubmitting}
                   className="btn btn-primary text-sm font-bold"
                 >
                   {duSubmitting ? "Mengirim..." : "Kirim Daftar Ulang"}

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Alert, Toast } from "@/lib/swal";
 import { getPendaftaran, accPendaftaran, rejectPendaftaran, getAllPeriode } from "./actions";
-import { FaCheck, FaTimes, FaEye, FaReceipt } from "react-icons/fa";
+import { FaCheck, FaTimes, FaEye, FaWhatsapp } from "react-icons/fa";
 import Swal from "sweetalert2";
 
 type PeriodeItem = {
@@ -24,9 +24,14 @@ type PendaftarItem = {
   status: string;
   kodeUnik: number;
   totalBiaya: number;
-  buktiTransferUrl: string | null;
   isDaftarUlang: boolean;
-  program: { nama: string; durasiBulan?: number } | null;
+  program: {
+    nama: string;
+    durasiBulan?: number;
+    isPrivate?: boolean;
+    durasiHari?: number | null;
+    minPertemuan?: number | null;
+  } | null;
   periode: { nama: string } | null;
 };
 
@@ -35,8 +40,7 @@ export default function DataPendaftar() {
   const [filterStatus, setFilterStatus] = useState("SEMUA");
   const [filterTipe, setFilterTipe] = useState("SEMUA");
   const [periodes, setPeriodes] = useState<PeriodeItem[]>([]);
-  const [filterPeriode, setFilterPeriode] = useState<string>("");
-  const [previewBukti, setPreviewBukti] = useState<{ url: string; nama: string; total: number } | null>(null);
+  const [filterPeriode, setFilterPeriode] = useState<string>("__ACTIVE_PLUS_PRIVATE__");
 
   const loadData = async (periodeId?: string) => {
     const res = await getPendaftaran(periodeId);
@@ -48,25 +52,26 @@ export default function DataPendaftar() {
       const list = p as PeriodeItem[];
       setPeriodes(list);
       const aktif = list.find((x) => x.statusAktif);
-      const defaultId = aktif ? aktif.id : "";
+      const defaultId = aktif ? "__ACTIVE_PLUS_PRIVATE__" : "";
       setFilterPeriode(defaultId);
       loadData(defaultId);
     });
   }, []);
 
   const handleAcc = async (item: PendaftarItem) => {
-    const buktiHtml = item.buktiTransferUrl
-      ? `<div class="mt-3"><p class="text-xs text-gray-400 mb-2">Bukti Transfer:</p><img src="${item.buktiTransferUrl}" alt="Bukti Transfer" class="max-h-56 mx-auto rounded-lg border border-gray-600" /></div>`
-      : `<p class="text-xs text-yellow-400 mt-2">⚠️ Tidak ada foto bukti transfer (data lama).</p>`;
+    const isPrivate = Boolean(item.program?.isPrivate);
+    const durasiText = isPrivate
+      ? `Private · ${item.program?.durasiHari || 30} hari (mulai otomatis saat absen HADIR ke-1)`
+      : `${item.program?.durasiBulan || 1} bulan`;
 
     const confirm = await Alert.fire({
       title: item.isDaftarUlang ? "Verifikasi Daftar Ulang?" : "Verifikasi Pendaftaran Baru?",
       html: `
-        <div class="text-sm text-gray-300 space-y-1">
+        <div class="text-sm text-gray-300 space-y-1.5 text-left mt-2">
           <p>Santri: <b class="text-white">${item.namaLengkap}</b></p>
-          <p>Program: <b class="text-blue-400">${item.program?.nama}</b> (${item.program?.durasiBulan || 1} bulan)</p>
-          <p>Total: <b class="text-green-400">Rp ${item.totalBiaya.toLocaleString("id-ID")}</b></p>
-          ${buktiHtml}
+          <p>Program: <b class="text-blue-400">${item.program?.nama}</b> (${durasiText})</p>
+          <p>Total Tagihan: <b class="text-green-400">Rp ${item.totalBiaya.toLocaleString("id-ID")}</b> (kode unik +${item.kodeUnik})</p>
+          <p class="text-xs text-gray-400 pt-1">Pastikan pembayaran telah dikonfirmasi secara manual melalui WhatsApp (${item.noWa}).</p>
         </div>
       `,
       icon: "question",
@@ -80,9 +85,10 @@ export default function DataPendaftar() {
         Swal.fire({
           title: res.isDaftarUlang ? "Daftar Ulang Berhasil Diverifikasi!" : "Akun Santri Diaktifkan!",
           html: `
-            <div class="text-left bg-gray-800 p-4 rounded-lg mt-4 border border-gray-600">
-              <div class="mb-2"><span class="text-gray-400 w-24 inline-block">Username:</span> <b class="text-white text-lg">${res.credentials.username}</b></div>
+            <div class="text-left bg-gray-800 p-4 rounded-lg mt-4 border border-gray-600 space-y-2">
+              <div><span class="text-gray-400 w-24 inline-block">Username:</span> <b class="text-white text-lg">${res.credentials.username}</b></div>
               <div><span class="text-gray-400 w-24 inline-block">Password:</span> <b class="text-green-400 text-sm">${res.credentials.password}</b></div>
+              ${res.privateNote ? `<p class="text-xs text-purple-300 pt-2 border-t border-gray-700">${res.privateNote}</p>` : ""}
             </div>
           `,
           icon: "success",
@@ -123,7 +129,9 @@ export default function DataPendaftar() {
       title: "Detail Pendaftaran",
       html: `
         <div class="text-left space-y-2 text-sm mt-4">
-          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Tipe:</span> ${item.isDaftarUlang ? '<span class="text-purple-400 font-bold">Daftar Ulang / Lanjut Periode</span>' : "Pendaftar Baru"}</p>
+          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Tipe:</span> ${item.isDaftarUlang ? '<span class="text-purple-400 font-bold">Daftar Ulang / Lanjut Program</span>' : "Pendaftar Baru"}</p>
+          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Program:</span> <b class="text-blue-400">${item.program?.nama || "-"}</b>${item.program?.isPrivate ? ` <span class="text-purple-300">(Private · ${item.program.durasiHari || 30} hari)</span>` : ""}</p>
+          <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Periode:</span> ${item.program?.isPrivate ? '<span class="text-purple-300">Non-Periode (Private)</span>' : item.periode?.nama || "-"}</p>
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Kode Unik:</span> ${item.kodeUnik}</p>
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Total Transfer:</span> Rp ${item.totalBiaya.toLocaleString("id-ID")}</p>
           <hr class="border-gray-700 my-2" />
@@ -132,11 +140,6 @@ export default function DataPendaftar() {
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Kelamin:</span> ${item.jenisKelamin}</p>
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block">TTL:</span> ${item.tempatLahir}, ${new Date(item.tanggalLahir).toLocaleDateString("id-ID")}</p>
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block align-top">Alamat:</span> <span class="inline-block w-2/3">${item.detailAlamat}</span></p>
-          ${
-            item.buktiTransferUrl
-              ? `<hr class="border-gray-700 my-2" /><p class="text-gray-400 font-semibold mb-1">Bukti Transfer:</p><a href="${item.buktiTransferUrl}" target="_blank" rel="noopener noreferrer"><img src="${item.buktiTransferUrl}" class="max-h-64 rounded-lg border border-gray-600 mx-auto" /></a>`
-              : ""
-          }
         </div>
       `,
       showConfirmButton: true,
@@ -158,7 +161,12 @@ export default function DataPendaftar() {
   return (
     <div>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
-        <h1 className="text-2xl font-bold text-white">Data Pendaftar</h1>
+        <div>
+          <h1 className="text-2xl font-bold text-white">Data Pendaftar</h1>
+          <p className="text-xs text-gray-400 mt-1">
+            Verifikasi pembayaran dilakukan secara manual melalui WhatsApp.
+          </p>
+        </div>
         <div className="flex flex-wrap gap-2">
           <select
             className="form-control w-auto"
@@ -168,7 +176,9 @@ export default function DataPendaftar() {
               loadData(e.target.value);
             }}
           >
-            <option value="">Semua Periode</option>
+            <option value="__ACTIVE_PLUS_PRIVATE__">Periode Aktif + Private</option>
+            <option value="__PRIVATE__">Khusus Program Private</option>
+            <option value="">Semua Periode &amp; Private</option>
             {periodes.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.nama}{p.statusAktif ? " (Aktif)" : ""}
@@ -203,9 +213,9 @@ export default function DataPendaftar() {
             <tr>
               <th>No</th>
               <th>Nama / Program</th>
-              <th>Periode</th>
+              <th>Periode / Tipe</th>
               <th>Kode Unik / Total</th>
-              <th>Bukti Transfer</th>
+              <th>WhatsApp</th>
               <th>Status</th>
               <th>Aksi</th>
             </tr>
@@ -231,29 +241,33 @@ export default function DataPendaftar() {
                   </div>
                   <div className="text-xs text-blue-400 mt-1">{item.program?.nama}</div>
                 </td>
-                <td className="text-sm">{item.periode?.nama}</td>
+                <td className="text-sm">
+                  {item.program?.isPrivate ? (
+                    <div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                        PRIVATE
+                      </span>
+                      <div className="text-xs text-gray-400 mt-1">
+                        Durasi {item.program.durasiHari || 30} hari
+                      </div>
+                    </div>
+                  ) : (
+                    item.periode?.nama || "-"
+                  )}
+                </td>
                 <td>
                   <div className="text-yellow-500 font-bold">+{item.kodeUnik}</div>
                   <div className="text-xs text-gray-400">Rp {item.totalBiaya.toLocaleString("id-ID")}</div>
                 </td>
                 <td>
-                  {item.buktiTransferUrl ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPreviewBukti({
-                          url: item.buktiTransferUrl!,
-                          nama: item.namaLengkap,
-                          total: item.totalBiaya,
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition"
-                    >
-                      <FaReceipt /> Lihat Bukti
-                    </button>
-                  ) : (
-                    <span className="text-xs text-gray-500">Belum ada</span>
-                  )}
+                  <a
+                    href={`https://wa.me/${item.noWa.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(`Assalamu'alaikum ${item.namaLengkap}, terkait pendaftaran program ${item.program?.nama || ""} di E-Markaz (total Rp ${item.totalBiaya.toLocaleString("id-ID")}).`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition"
+                  >
+                    <FaWhatsapp /> {item.noWa}
+                  </a>
                 </td>
                 <td>
                   <span
@@ -290,60 +304,6 @@ export default function DataPendaftar() {
           </tbody>
         </table>
       </div>
-
-      {/* Modal Preview Bukti Transfer */}
-      {previewBukti && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
-          onClick={() => setPreviewBukti(null)}
-        >
-          <div
-            className="bg-surface border border-border rounded-xl max-w-lg w-full p-5 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h3 className="font-bold text-white">Bukti Transfer — {previewBukti.nama}</h3>
-                <p className="text-xs text-emerald-400">
-                  Total Tagihan: Rp {previewBukti.total.toLocaleString("id-ID")}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewBukti(null)}
-                className="text-gray-400 hover:text-white p-1"
-              >
-                <FaTimes />
-              </button>
-            </div>
-            <div className="max-h-[70vh] overflow-auto flex justify-center bg-black/40 rounded-lg p-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewBukti.url}
-                alt="Bukti Transfer"
-                className="max-w-full max-h-[65vh] object-contain rounded"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <a
-                href={previewBukti.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary text-sm"
-              >
-                Buka Tab Baru
-              </a>
-              <button
-                type="button"
-                onClick={() => setPreviewBukti(null)}
-                className="btn btn-primary text-sm"
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

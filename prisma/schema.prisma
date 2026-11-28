@@ -83,6 +83,9 @@ model Program {
   deskripsi    String?
   zoomUrl      String?
   durasiBulan  Int           @default(1)
+  isPrivate    Boolean       @default(false)
+  durasiHari   Int?          // Durasi berjalan (hari) khusus program private
+  minPertemuan Int?          // Batas minimal pertemuan HADIR untuk syahadah private
   statusAktif  Boolean       @default(true)
   pendaftarans Pendaftaran[]
   kelasList    Kelas[]
@@ -98,8 +101,8 @@ model Kelas {
   nama         String
   programId    String
   program      Program       @relation(fields: [programId], references: [id], onDelete: Cascade)
-  periodeId    String
-  periode      Periode       @relation(fields: [periodeId], references: [id], onDelete: Cascade)
+  periodeId    String?
+  periode      Periode?      @relation(fields: [periodeId], references: [id], onDelete: Cascade)
   pengajarId   String?
   pengajar     User?         @relation("KelasPengajar", fields: [pengajarId], references: [id], onDelete: SetNull)
   jadwal       String?
@@ -111,7 +114,7 @@ model Kelas {
 }
 
 model Pendaftaran {
-  id               String   @id @default(cuid())
+  id               String    @id @default(cuid())
   namaLengkap      String
   jenisKelamin     String
   tempatLahir      String
@@ -123,25 +126,27 @@ model Pendaftaran {
   kecamatanId      String
   detailAlamat     String
   
-  periodeId        String
-  periode          Periode  @relation(fields: [periodeId], references: [id])
+  periodeId        String?
+  periode          Periode?  @relation(fields: [periodeId], references: [id])
   
   programId        String
-  program          Program  @relation(fields: [programId], references: [id])
+  program          Program   @relation(fields: [programId], references: [id])
 
-  status           String   @default("MENUNGGU") // MENUNGGU, DITERIMA, DITOLAK
+  status           String    @default("MENUNGGU") // MENUNGGU, DITERIMA, DITOLAK
   kodeUnik         Int
-  totalBiaya       Int      // harga + kodeUnik
-  username         String?  @unique
+  totalBiaya       Int       // harga + kodeUnik
+  username         String?   @unique
   passwordHash     String?
   buktiTransferUrl String?
-  isDaftarUlang    Boolean  @default(false)
+  isDaftarUlang    Boolean   @default(false)
+  tanggalMulai     DateTime? // Khusus private: otomatis diisi saat absen HADIR pertama kali
+  tanggalSelesai   DateTime? // Khusus private: tanggalMulai + durasiHari
   userId           String?
-  user             User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user             User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   nilaiAkumulatif  Float?
-  isMusyarokah     Boolean  @default(false)
+  isMusyarokah     Boolean   @default(false)
   kelasId          String?
-  kelas            Kelas?   @relation(fields: [kelasId], references: [id], onDelete: SetNull)
+  kelas            Kelas?    @relation(fields: [kelasId], references: [id], onDelete: SetNull)
   
   santri           Santri?
   angketRespon     AngketRespon?

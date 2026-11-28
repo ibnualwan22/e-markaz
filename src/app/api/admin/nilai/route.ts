@@ -41,12 +41,13 @@ export async function GET(req: NextRequest) {
 
   const activePeriode = periodes.find((p) => p.statusAktif) || periodes[0] || null;
   const periodeId = requestedPeriodeId || activePeriode?.id || "";
+  const isPrivateMode = periodeId === "__PRIVATE__";
 
   const [kelasList, rows] = periodeId
     ? await Promise.all([
         prisma.kelas.findMany({
           where: {
-            periodeId,
+            periodeId: isPrivateMode ? null : periodeId,
             ...(programId ? { programId } : {}),
           },
           select: { id: true, nama: true, programId: true },
@@ -54,7 +55,9 @@ export async function GET(req: NextRequest) {
         }),
         prisma.pendaftaran.findMany({
           where: {
-            periodeId,
+            ...(isPrivateMode
+              ? { program: { isPrivate: true } }
+              : { periodeId }),
             status: "DITERIMA",
             ...(programId ? { programId } : {}),
             ...(kelasId ? { kelasId } : {}),
