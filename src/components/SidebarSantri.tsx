@@ -71,7 +71,10 @@ export default function SidebarSantri() {
           return (
             <Link key={item.name} href={item.href} 
               onClick={() => {
-                if (!isActive) startNavigation();
+                // Tautan hash sehalaman (mis. /portal#syahadah-santri) tidak mengubah
+                // pathname, jadi loader navigasi tidak akan pernah hilang. Lewati.
+                const targetPath = item.href.split("#")[0];
+                if (!isActive && targetPath !== pathname) startNavigation();
               }}
               className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${
                 isActive ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'hover:bg-surface-hover hover:text-white'

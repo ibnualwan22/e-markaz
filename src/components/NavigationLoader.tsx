@@ -29,6 +29,14 @@ function NavigationEvents({ setIsNavigating }: { setIsNavigating: (v: boolean) =
 export default function NavigationLoaderProvider({ children }: { children: React.ReactNode }) {
   const [isNavigating, setIsNavigating] = useState(false);
 
+  // Pengaman: loader tidak boleh macet permanen bila navigasi tidak mengubah
+  // pathname/searchParams (mis. tautan hash sehalaman). Sembunyikan otomatis.
+  useEffect(() => {
+    if (!isNavigating) return;
+    const t = setTimeout(() => setIsNavigating(false), 8000);
+    return () => clearTimeout(t);
+  }, [isNavigating]);
+
   return (
     <LoaderContext.Provider value={{ isNavigating, startNavigation: () => setIsNavigating(true) }}>
       {children}
