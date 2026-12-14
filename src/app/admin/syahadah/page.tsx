@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Toast } from "@/lib/swal";
 import {
+  DEFAULT_ONLINE_ELEMENT_FONT_SIZE,
   DEFAULT_SYAHADAH_META,
   EMARKAZ_SYAHADAH_H_MM,
   EMARKAZ_SYAHADAH_W_MM,
   EMARKAZ_SYAHADAH_W_PX,
   ONLINE_ELEMENT_LABELS,
   ONLINE_LAYOUT_ELEMENT_KEYS,
+  ONLINE_TEXT_LAYOUT_ELEMENT_KEYS,
   getDefaultOnlineLayout,
   mergeOnlineLayout,
   type OnlineLayoutData,
@@ -599,7 +601,7 @@ export default function AdminSyahadahPage() {
               onClick={() => setLayout(getDefaultOnlineLayout())}
               className="px-2.5 py-1 rounded text-xs font-bold bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 flex items-center gap-1"
             >
-              <FaUndo /> Reset Offset
+              <FaUndo /> Reset Layout &amp; Font
             </button>
           </div>
         </div>
@@ -645,27 +647,80 @@ export default function AdminSyahadahPage() {
                 className="w-16 rounded bg-black/40 border border-gray-700 px-2 py-1 text-white font-bold"
               />
             </label>
-            {selectedEl === "namaSantri" && (
-              <label className="flex items-center gap-1.5">
-                Ukuran Font (pt)
-                <input
-                  type="number"
-                  min={14}
-                  max={60}
-                  value={selectedOffset.fontSize ?? 32}
-                  onChange={(e) =>
-                    setLayout((prev) => ({
-                      ...prev,
-                      namaSantri: {
-                        ...prev.namaSantri,
-                        fontSize: Math.max(14, Number(e.target.value) || 32),
-                      },
-                    }))
-                  }
-                  className="w-16 rounded bg-black/40 border border-gray-700 px-2 py-1 text-white font-bold"
-                />
-              </label>
-            )}
+            {ONLINE_TEXT_LAYOUT_ELEMENT_KEYS.includes(selectedEl) && (() => {
+              const defaultPt = DEFAULT_ONLINE_ELEMENT_FONT_SIZE[selectedEl] ?? 18;
+              const currentPt = selectedOffset.fontSize ?? defaultPt;
+              const updateFontPt = (nextPt: number) =>
+                setLayout((prev) => ({
+                  ...prev,
+                  [selectedEl]: {
+                    ...prev[selectedEl],
+                    fontSize: Math.max(8, Math.min(72, nextPt)),
+                  },
+                }));
+              return (
+                <div className="flex items-center gap-1.5">
+                  <span>
+                    {selectedEl === "qrCode" ? "Font Label QR (pt):" : "Ukuran Font (pt):"}
+                  </span>
+                  {selectedEl === "namaSantri" && (
+                    <button
+                      type="button"
+                      onClick={() => updateFontPt(currentPt - 5)}
+                      className="rounded bg-gray-800 px-2 py-1 font-bold text-white hover:bg-gray-700"
+                    >
+                      -5
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => updateFontPt(currentPt - 1)}
+                    className="rounded bg-gray-800 px-2 py-1 font-bold text-white hover:bg-gray-700"
+                  >
+                    -1
+                  </button>
+                  <input
+                    type="number"
+                    min={8}
+                    max={72}
+                    step="0.5"
+                    value={currentPt}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (!Number.isNaN(v) && v > 0) updateFontPt(v);
+                    }}
+                    className="w-16 rounded bg-black/40 border border-gray-700 px-2 py-1 text-center text-white font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateFontPt(currentPt + 1)}
+                    className="rounded bg-gray-800 px-2 py-1 font-bold text-white hover:bg-gray-700"
+                  >
+                    +1
+                  </button>
+                  {selectedEl === "namaSantri" && (
+                    <button
+                      type="button"
+                      onClick={() => updateFontPt(currentPt + 5)}
+                      className="rounded bg-gray-800 px-2 py-1 font-bold text-white hover:bg-gray-700"
+                    >
+                      +5
+                    </button>
+                  )}
+                  {selectedOffset.fontSize !== undefined &&
+                    selectedOffset.fontSize !== defaultPt && (
+                      <button
+                        type="button"
+                        onClick={() => updateFontPt(defaultPt)}
+                        className="rounded bg-amber-500/20 px-2 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/30"
+                        title={`Reset ke default (${defaultPt}pt)`}
+                      >
+                        Default ({defaultPt}pt)
+                      </button>
+                    )}
+                </div>
+              );
+            })()}
             <span className="text-[11px] text-gray-500 ml-auto">
               Klik elemen pada preview lalu tekan ←→↑↓ (Shift = 5×)
             </span>

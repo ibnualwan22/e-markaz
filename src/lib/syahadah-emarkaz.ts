@@ -33,10 +33,43 @@ export type OnlineLayoutElementKey = (typeof ONLINE_LAYOUT_ELEMENT_KEYS)[number]
 export type OnlineElementOffset = {
   offsetX: number; // mm
   offsetY: number; // mm
-  fontSize?: number; // pt (khusus namaSantri atau teks lain)
+  fontSize?: number; // pt (untuk semua elemen teks & label QR)
 };
 
 export type OnlineLayoutData = Record<OnlineLayoutElementKey, OnlineElementOffset>;
+
+export const ONLINE_TEXT_LAYOUT_ELEMENT_KEYS: readonly OnlineLayoutElementKey[] = [
+  "paragrafPembuka",
+  "namaSantri",
+  "pengantarProgram",
+  "teksProgram",
+  "teksPeriode",
+  "rataRata",
+  "doaPenutup",
+  "jabatanKiri",
+  "namaKiri",
+  "jabatanKanan",
+  "namaKanan",
+  "tanggalCetak",
+  "qrCode",
+];
+
+// Disamakan dengan Syahadah Reguler F4 Landscape (ijazah-sample/src/lib/syahadah-layout.ts & syahadah-document.tsx)
+export const DEFAULT_ONLINE_ELEMENT_FONT_SIZE: Partial<Record<OnlineLayoutElementKey, number>> = {
+  paragrafPembuka: 18,
+  namaSantri: 32,
+  pengantarProgram: 18,
+  teksProgram: 18,
+  teksPeriode: 18,
+  rataRata: 20,
+  doaPenutup: 20,
+  jabatanKiri: 18,
+  namaKiri: 18,
+  jabatanKanan: 18,
+  namaKanan: 18,
+  tanggalCetak: 18,
+  qrCode: 14,
+};
 
 export const ONLINE_ELEMENT_LABELS: Record<OnlineLayoutElementKey, string> = {
   paragrafPembuka: "Paragraf Pembuka",

@@ -3,6 +3,7 @@
 import React from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import {
+  DEFAULT_ONLINE_ELEMENT_FONT_SIZE,
   DEFAULT_SYAHADAH_META,
   EMARKAZ_SYAHADAH_H_MM,
   EMARKAZ_SYAHADAH_W_MM,
@@ -108,9 +109,12 @@ export default function SyahadahOnlineDocument({
     !isMusyarokah && data.nilai !== null
       ? convertToArabicNumerals(Math.round(data.nilai))
       : "";
+  const fontPt = (key: OnlineLayoutElementKey, fallback: number) =>
+    lo[key]?.fontSize ?? DEFAULT_ONLINE_ELEMENT_FONT_SIZE[key] ?? fallback;
+
   const namaFontPt = computeAutofitFontPt(
     data.nama,
-    lo.namaSantri.fontSize ?? 32,
+    fontPt("namaSantri", 32),
   );
 
   const ep = (
@@ -217,7 +221,7 @@ export default function SyahadahOnlineDocument({
       >
         <p
           style={{
-            fontSize: "10pt",
+            fontSize: `${fontPt("qrCode", 14)}pt`,
             color: "#000000",
             textAlign: "center",
             marginBottom: "3mm",
@@ -289,7 +293,7 @@ export default function SyahadahOnlineDocument({
         {/* Paragraf Pembuka */}
         <div
           {...ep("paragrafPembuka", {
-            fontSize: "15pt",
+            fontSize: `${fontPt("paragrafPembuka", 18)}pt`,
             lineHeight: 1.9,
             color: "#1a0e00",
             textAlign: "center",
@@ -335,7 +339,7 @@ export default function SyahadahOnlineDocument({
         {/* Pengantar Program */}
         <p
           {...ep("pengantarProgram", {
-            fontSize: "15pt",
+            fontSize: `${fontPt("pengantarProgram", 18)}pt`,
             lineHeight: 1.9,
             color: "#1a0e00",
             textAlign: "center",
@@ -350,7 +354,7 @@ export default function SyahadahOnlineDocument({
         {/* Nama Program */}
         <p
           {...ep("teksProgram", {
-            fontSize: "15pt",
+            fontSize: `${fontPt("teksProgram", 18)}pt`,
             lineHeight: 1.9,
             color: "#1a0e00",
             textAlign: "center",
@@ -368,7 +372,7 @@ export default function SyahadahOnlineDocument({
         {/* Teks Periode */}
         <p
           {...ep("teksPeriode", {
-            fontSize: "15pt",
+            fontSize: `${fontPt("teksPeriode", 18)}pt`,
             lineHeight: 1.9,
             fontWeight: 700,
             textAlign: "center",
@@ -387,7 +391,7 @@ export default function SyahadahOnlineDocument({
         {!isMusyarokah && nilaiArab && (
           <p
             {...ep("rataRata", {
-              fontSize: "16pt",
+              fontSize: `${fontPt("rataRata", 20)}pt`,
               lineHeight: 1.9,
               color: "#1a0e00",
               textAlign: "center",
@@ -403,7 +407,7 @@ export default function SyahadahOnlineDocument({
         {/* Doa Penutup */}
         <p
           {...ep("doaPenutup", {
-            fontSize: "15pt",
+            fontSize: `${fontPt("doaPenutup", 20)}pt`,
             lineHeight: 1.9,
             color: "#1a0e00",
             textAlign: "center",
@@ -430,7 +434,7 @@ export default function SyahadahOnlineDocument({
               position: "absolute",
               left: `calc(2mm + ${lo.jabatanKiri.offsetX}mm)`,
               top: `calc(0mm + ${lo.jabatanKiri.offsetY}mm)`,
-              fontSize: "14pt",
+              fontSize: `${fontPt("jabatanKiri", 18)}pt`,
               color: "#1a0e00",
               fontWeight: 500,
               margin: 0,
@@ -481,7 +485,7 @@ export default function SyahadahOnlineDocument({
               position: "absolute",
               left: `calc(2mm + ${lo.namaKiri.offsetX}mm)`,
               bottom: `calc(0mm + ${-lo.namaKiri.offsetY}mm)`,
-              fontSize: "14pt",
+              fontSize: `${fontPt("namaKiri", 18)}pt`,
               fontWeight: 400,
               color: "#1a0e00",
               margin: 0,
@@ -499,7 +503,7 @@ export default function SyahadahOnlineDocument({
               position: "absolute",
               right: `calc(2mm + ${-lo.jabatanKanan.offsetX}mm)`,
               top: `calc(0mm + ${lo.jabatanKanan.offsetY}mm)`,
-              fontSize: "14pt",
+              fontSize: `${fontPt("jabatanKanan", 18)}pt`,
               color: "#1a0e00",
               fontWeight: 500,
               margin: 0,
@@ -533,7 +537,7 @@ export default function SyahadahOnlineDocument({
               position: "absolute",
               right: `calc(2mm + ${-lo.namaKanan.offsetX}mm)`,
               bottom: `calc(0mm + ${-lo.namaKanan.offsetY}mm)`,
-              fontSize: "14pt",
+              fontSize: `${fontPt("namaKanan", 18)}pt`,
               fontWeight: 400,
               color: "#1a0e00",
               margin: 0,
@@ -560,7 +564,7 @@ export default function SyahadahOnlineDocument({
       >
         <p
           style={{
-            fontSize: "15pt",
+            fontSize: `${fontPt("tanggalCetak", 18)}pt`,
             color: "#1a0e00",
             margin: 0,
             whiteSpace: "nowrap",
