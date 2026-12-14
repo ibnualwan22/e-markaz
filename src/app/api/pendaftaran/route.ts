@@ -23,11 +23,16 @@ export async function POST(req: NextRequest) {
       programId,
       username,
       password,
+      buktiTransferUrl,
     } = body;
 
     // Validasi basic
     if (!namaLengkap || !programId || !username || !password) {
       return NextResponse.json({ error: "Data wajib belum lengkap (nama, program, username, password)" }, { status: 400 });
+    }
+
+    if (!buktiTransferUrl || typeof buktiTransferUrl !== "string" || !buktiTransferUrl.trim()) {
+      return NextResponse.json({ error: "Bukti transfer wajib diunggah sebelum mengirim pendaftaran" }, { status: 400 });
     }
 
     if (password.length < 6) {
@@ -121,7 +126,7 @@ export async function POST(req: NextRequest) {
           totalBiaya,
           username,
           passwordHash,
-          buktiTransferUrl: null,
+          buktiTransferUrl: buktiTransferUrl.trim(),
           isDaftarUlang: false,
           userId: user.id,
         }

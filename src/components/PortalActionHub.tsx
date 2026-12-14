@@ -84,6 +84,7 @@ export type PortalPertanyaan = {
 
 export type PortalPendingDaftarUlang = {
   id: string;
+  buktiTransferUrl: string | null;
   programNama: string;
   periodeNama: string;
   totalBiaya: number;
@@ -131,6 +132,8 @@ export default function PortalActionHub({
   );
   const [duProgramId, setDuProgramId] = useState("");
   const [duSubmitting, setDuSubmitting] = useState(false);
+  const [duBuktiUrl, setDuBuktiUrl] = useState("");
+  const [duUploading, setDuUploading] = useState(false);
 
   // --- State Modal Angket ---
   const [angketTarget, setAngketTarget] = useState<PortalSyahadahItem | null>(
@@ -200,6 +203,44 @@ export default function PortalActionHub({
   const hasActivePrivatePrograms = activePrograms.some((p) => p.isPrivate);
   const canOpenDaftarUlang = availablePeriodes.length > 0 || hasActivePrivatePrograms;
 
+  const handleUploadDuBukti = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      Alert.fire(
+        "Format Salah",
+        "File harus berupa gambar (JPG/PNG/WebP).",
+        "warning",
+      );
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      Alert.fire("File Terlalu Besar", "Ukuran gambar maksimal 5 MB.", "warning");
+      return;
+    }
+    setDuUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok || !data.url)
+        throw new Error(data.error || "Gagal upload bukti");
+      setDuBuktiUrl(data.url);
+    } catch (err: unknown) {
+      Alert.fire(
+        "Gagal Upload",
+        err instanceof Error ? err.message : "Gagal upload",
+        "error",
+      );
+    } finally {
+      setDuUploading(false);
+      e.target.value = "";
+    }
+  };
+
   const handleSubmitDaftarUlang = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!duProgramId) {
@@ -214,6 +255,14 @@ export default function PortalActionHub({
       );
       return;
     }
+    if (!duBuktiUrl) {
+      Alert.fire(
+        "Bukti Transfer Wajib",
+        "Mohon unggah foto bukti transfer terlebih dahulu.",
+        "warning",
+      );
+      return;
+    }
     setDuSubmitting(true);
     try {
       const res = await fetch("/api/portal/daftar-ulang", {
@@ -222,6 +271,7 @@ export default function PortalActionHub({
         body: JSON.stringify({
           periodeId: isDuPrivate ? null : duPeriodeId,
           programId: duProgramId,
+          buktiTransferUrl: duBuktiUrl,
         }),
       });
       const json = await res.json();
@@ -229,6 +279,7 @@ export default function PortalActionHub({
         throw new Error(json.error || "Gagal mengirim pendaftaran ulang");
       setShowDaftarUlang(false);
       setDuProgramId("");
+      setDuBuktiUrl("");
       const totalBiaya = json.data?.totalBiaya ?? selectedDuProgram?.harga ?? 0;
       const kodeUnik = json.data?.kodeUnik ?? 0;
       const waText = encodeURIComponent(
@@ -239,7 +290,7 @@ export default function PortalActionHub({
         title: "Daftar Ulang Terkirim!",
         html: `
           <div class="text-left text-sm space-y-3 mt-3">
-            <p>Silakan transfer biaya daftar ulang lalu konfirmasi manual ke WhatsApp Admin:</p>
+            <p>Bukti transfer Anda telah diterima dan sedang menunggu verifikasi admin.</p>
             <div class="bg-black/40 rounded-lg p-3 space-y-1">
               <p>Bank BRI: <b class="text-white">0555-0100-1126-567</b> (a.n. Markaz Arabiyah)</p>
               <p>Total Transfer: <b class="text-blue-400 text-base">Rp ${Number(totalBiaya).toLocaleString("id-ID")}</b> <span class="text-xs text-gray-400">(kode unik ${kodeUnik})</span></p>
@@ -506,6 +557,16 @@ export default function PortalActionHub({
                 </strong>{" "}
                 (kode unik {pendingDaftarUlang.kodeUnik})
               </p>
+              {pendingDaftarUlang.buktiTransferUrl && (
+                <a
+                  href={pendingDaftarUlang.buktiTransferUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-blue-400 hover:underline inline-block"
+                >
+                  Lihat Bukti Transfer Anda ↗
+                </a>
+              )}
             </div>
             <a
               href={`https://wa.me/628980837788?text=${encodeURIComponent(`Assalamu'alaikum Admin E-Markaz, saya ${santriNama} sudah transfer daftar ulang program ${pendingDaftarUlang.programNama} sebesar Rp ${pendingDaftarUlang.totalBiaya.toLocaleString("id-ID")} (kode unik ${pendingDaftarUlang.kodeUnik}). Mohon verifikasinya.`)}`}
@@ -773,7 +834,7 @@ export default function PortalActionHub({
 
             <form onSubmit={handleSubmitDaftarUlang} className="space-y-4">
               <p className="text-xs text-gray-400">
-                Data diri Anda otomatis diambil dari akun santri. Pilih program yang ingin diikuti lalu konfirmasi pembayaran via WhatsApp Admin.
+                Data diri Anda otomatis diambil dari akun santri. Pilih program yang ingin diikuti, transfer biayanya, lalu unggah foto bukti transfer.
               </p>
 
               <div className="form-group mb-0">
@@ -856,12 +917,43 @@ export default function PortalActionHub({
                 </div>
               )}
 
-              <div className="bg-yellow-900/20 border border-yellow-700/50 rounded-lg p-4 space-y-2 text-xs">
+              <div className="bg-yellow-900/20 border border-yellow-700/50 rounded-lg p-4 space-y-3 text-xs">
                 <p className="text-gray-300">
-                  Setelah klik <strong>Kirim Daftar Ulang</strong>, transfer biaya (+ kode unik 3 digit) ke{" "}
+                  Transfer biaya (+ kode unik 3 digit) ke{" "}
                   <strong>Bank BRI 0555-0100-1126-567</strong> a.n.{" "}
-                  <strong>Markaz Arabiyah</strong>, lalu konfirmasi manual melalui WhatsApp Admin (<strong>0898-0837-788</strong>).
+                  <strong>Markaz Arabiyah</strong>, lalu unggah bukti transfer di
+                  bawah ini:
                 </p>
+                <div>
+                  <label className="form-label text-xs">
+                    Foto Bukti Transfer <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadDuBukti}
+                    disabled={duUploading}
+                    className="form-control text-xs file:bg-primary file:border-none file:px-3 file:py-1 file:rounded file:text-white file:mr-3"
+                  />
+                  {duUploading && (
+                    <p className="text-blue-400 mt-1">
+                      Mengunggah bukti transfer...
+                    </p>
+                  )}
+                  {duBuktiUrl && (
+                    <div className="mt-2 flex items-center gap-3 bg-black/30 p-2 rounded border border-green-700/50">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={duBuktiUrl}
+                        alt="Bukti Transfer"
+                        className="w-16 h-16 object-cover rounded"
+                      />
+                      <span className="text-green-400 font-semibold">
+                        ✓ Bukti transfer siap dikirim
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-border">
@@ -874,7 +966,7 @@ export default function PortalActionHub({
                 </button>
                 <button
                   type="submit"
-                  disabled={duSubmitting}
+                  disabled={duSubmitting || duUploading}
                   className="btn btn-primary text-sm font-bold"
                 >
                   {duSubmitting ? "Mengirim..." : "Kirim Daftar Ulang"}

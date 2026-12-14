@@ -13,11 +13,22 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { periodeId, programId } = body;
+    const { periodeId, programId, buktiTransferUrl } = body;
 
     if (!programId) {
       return NextResponse.json(
         { error: "Program wajib dipilih" },
+        { status: 400 },
+      );
+    }
+
+    if (
+      !buktiTransferUrl ||
+      typeof buktiTransferUrl !== "string" ||
+      !buktiTransferUrl.trim()
+    ) {
+      return NextResponse.json(
+        { error: "Bukti transfer wajib diunggah" },
         { status: 400 },
       );
     }
@@ -121,7 +132,7 @@ export async function POST(req: NextRequest) {
         totalBiaya,
         username: null,
         passwordHash: null,
-        buktiTransferUrl: null,
+        buktiTransferUrl: buktiTransferUrl.trim(),
         isDaftarUlang: true,
         userId: session.user.id,
       },

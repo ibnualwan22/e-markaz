@@ -185,6 +185,7 @@ export default async function PortalDashboard() {
         periodeNama: pendingDuRow.program.isPrivate
           ? `Program Private (${pendingDuRow.program.durasiHari || 30} hari)`
           : pendingDuRow.periode?.nama || "-",
+        buktiTransferUrl: pendingDuRow.buktiTransferUrl,
         totalBiaya: pendingDuRow.totalBiaya,
         kodeUnik: pendingDuRow.kodeUnik,
         createdAt: pendingDuRow.createdAt.toISOString(),

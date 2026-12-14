@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Alert, Toast } from "@/lib/swal";
 import { getPendaftaran, accPendaftaran, rejectPendaftaran, getAllPeriode } from "./actions";
-import { FaCheck, FaTimes, FaEye, FaWhatsapp } from "react-icons/fa";
+import { FaCheck, FaTimes, FaEye, FaWhatsapp, FaReceipt } from "react-icons/fa";
 import Swal from "sweetalert2";
 
 type PeriodeItem = {
@@ -25,6 +25,7 @@ type PendaftarItem = {
   kodeUnik: number;
   totalBiaya: number;
   isDaftarUlang: boolean;
+  buktiTransferUrl: string | null;
   program: {
     nama: string;
     durasiBulan?: number;
@@ -41,6 +42,7 @@ export default function DataPendaftar() {
   const [filterTipe, setFilterTipe] = useState("SEMUA");
   const [periodes, setPeriodes] = useState<PeriodeItem[]>([]);
   const [filterPeriode, setFilterPeriode] = useState<string>("__ACTIVE_PLUS_PRIVATE__");
+  const [previewBukti, setPreviewBukti] = useState<{ url: string; nama: string; total: number } | null>(null);
 
   const loadData = async (periodeId?: string) => {
     const res = await getPendaftaran(periodeId);
@@ -71,7 +73,9 @@ export default function DataPendaftar() {
           <p>Santri: <b class="text-white">${item.namaLengkap}</b></p>
           <p>Program: <b class="text-blue-400">${item.program?.nama}</b> (${durasiText})</p>
           <p>Total Tagihan: <b class="text-green-400">Rp ${item.totalBiaya.toLocaleString("id-ID")}</b> (kode unik +${item.kodeUnik})</p>
-          <p class="text-xs text-gray-400 pt-1">Pastikan pembayaran telah dikonfirmasi secara manual melalui WhatsApp (${item.noWa}).</p>
+          ${item.buktiTransferUrl
+            ? `<div class="mt-3"><p class="text-xs text-gray-400 mb-2">Bukti Transfer:</p><img src="${item.buktiTransferUrl}" alt="Bukti Transfer" class="max-h-56 mx-auto rounded-lg border border-gray-600" /></div>`
+            : `<p class="text-xs text-yellow-400 mt-2">⚠️ Tidak ada foto bukti transfer (data lama).</p>`}
         </div>
       `,
       icon: "question",
@@ -140,6 +144,9 @@ export default function DataPendaftar() {
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block">Kelamin:</span> ${item.jenisKelamin}</p>
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block">TTL:</span> ${item.tempatLahir}, ${new Date(item.tanggalLahir).toLocaleDateString("id-ID")}</p>
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block align-top">Alamat:</span> <span class="inline-block w-2/3">${item.detailAlamat}</span></p>
+          ${item.buktiTransferUrl
+            ? `<hr class="border-gray-700 my-2" /><p class="text-gray-400 font-semibold mb-1">Bukti Transfer:</p><a href="${item.buktiTransferUrl}" target="_blank" rel="noopener noreferrer"><img src="${item.buktiTransferUrl}" class="max-h-64 rounded-lg border border-gray-600 mx-auto" /></a>`
+            : `<p class="text-xs text-yellow-400 mt-2">⚠️ Tidak ada foto bukti transfer (data lama).</p>`}
         </div>
       `,
       showConfirmButton: true,
@@ -164,7 +171,7 @@ export default function DataPendaftar() {
         <div>
           <h1 className="text-2xl font-bold text-white">Data Pendaftar</h1>
           <p className="text-xs text-gray-400 mt-1">
-            Verifikasi pembayaran dilakukan secara manual melalui WhatsApp.
+            Verifikasi pembayaran dari foto bukti transfer yang diunggah pendaftar.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -215,6 +222,7 @@ export default function DataPendaftar() {
               <th>Nama / Program</th>
               <th>Periode / Tipe</th>
               <th>Kode Unik / Total</th>
+              <th>Bukti Transfer</th>
               <th>WhatsApp</th>
               <th>Status</th>
               <th>Aksi</th>
@@ -222,7 +230,7 @@ export default function DataPendaftar() {
           </thead>
           <tbody>
             {filteredData.length === 0 ? (
-              <tr><td colSpan={7} className="text-center">Belum ada data pendaftar</td></tr>
+              <tr><td colSpan={8} className="text-center">Belum ada data pendaftar</td></tr>
             ) : filteredData.map((item, index) => (
               <tr key={item.id}>
                 <td>{index + 1}</td>
@@ -258,6 +266,25 @@ export default function DataPendaftar() {
                 <td>
                   <div className="text-yellow-500 font-bold">+{item.kodeUnik}</div>
                   <div className="text-xs text-gray-400">Rp {item.totalBiaya.toLocaleString("id-ID")}</div>
+                </td>
+                <td>
+                  {item.buktiTransferUrl ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewBukti({
+                          url: item.buktiTransferUrl!,
+                          nama: item.namaLengkap,
+                          total: item.totalBiaya,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition"
+                    >
+                      <FaReceipt /> Lihat Bukti
+                    </button>
+                  ) : (
+                    <span className="text-xs text-gray-500">Belum ada</span>
+                  )}
                 </td>
                 <td>
                   <a
@@ -304,6 +331,60 @@ export default function DataPendaftar() {
           </tbody>
         </table>
       </div>
+
+      {/* Modal Preview Bukti Transfer */}
+      {previewBukti && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          onClick={() => setPreviewBukti(null)}
+        >
+          <div
+            className="bg-surface border border-border rounded-xl max-w-lg w-full p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h3 className="font-bold text-white">Bukti Transfer — {previewBukti.nama}</h3>
+                <p className="text-xs text-emerald-400">
+                  Total Tagihan: Rp {previewBukti.total.toLocaleString("id-ID")}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewBukti(null)}
+                className="text-gray-400 hover:text-white p-1"
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-auto flex justify-center bg-black/40 rounded-lg p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewBukti.url}
+                alt="Bukti Transfer"
+                className="max-w-full max-h-[65vh] object-contain rounded"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <a
+                href={previewBukti.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary text-sm"
+              >
+                Buka Tab Baru
+              </a>
+              <button
+                type="button"
+                onClick={() => setPreviewBukti(null)}
+                className="btn btn-primary text-sm"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
