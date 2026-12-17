@@ -43,14 +43,14 @@ async function captureSyahadahPngDataUrl(element: HTMLElement): Promise<string> 
     await document.fonts.ready;
   }
 
-  // Render clone off-screen pada skala 1:1 (lepas dari parent transform: scale() di mobile
+  // Render clone off-screen pada skala 1:1 (lepas dari parent transform: scale() di mobile/desktop
   // dan terlindung dari paksaan dark-mode browser HP seperti MIUI/Chrome Auto-Dark)
   const stage = document.createElement("div");
   stage.style.position = "fixed";
   stage.style.left = "-10000px";
   stage.style.top = "0";
-  stage.style.width = `${EMARKAZ_SYAHADAH_W_PX}px`;
-  stage.style.height = `${EMARKAZ_SYAHADAH_H_PX}px`;
+  stage.style.width = `${EMARKAZ_SYAHADAH_W_MM}mm`;
+  stage.style.height = `${EMARKAZ_SYAHADAH_H_MM}mm`;
   stage.style.overflow = "hidden";
   stage.style.backgroundColor = "#ffffff";
   stage.style.colorScheme = "light";
@@ -61,13 +61,17 @@ async function captureSyahadahPngDataUrl(element: HTMLElement): Promise<string> 
   stage.style.zIndex = "-1";
 
   const clone = element.cloneNode(true) as HTMLElement;
-  clone.style.width = `${EMARKAZ_SYAHADAH_W_PX}px`;
-  clone.style.height = `${EMARKAZ_SYAHADAH_H_PX}px`;
+  clone.style.width = `${EMARKAZ_SYAHADAH_W_MM}mm`;
+  clone.style.height = `${EMARKAZ_SYAHADAH_H_MM}mm`;
   clone.style.transform = "none";
   clone.style.margin = "0";
   clone.style.backgroundColor = "#ffffff";
   clone.style.colorScheme = "light";
+  clone.style.fontFamily = window.getComputedStyle(element).fontFamily;
   clone.style.setProperty("forced-color-adjust", "none");
+
+  // Hapus seluruh elemen garis bantu editor (crosshair) jika ada
+  clone.querySelectorAll("[data-editor-only='true']").forEach((el) => el.remove());
 
   // Salin isi <canvas> (QRCodeCanvas) ke <img> karena cloneNode(true) mengosongkan bitmap canvas
   const origCanvases = Array.from(element.querySelectorAll("canvas"));
@@ -79,8 +83,8 @@ async function captureSyahadahPngDataUrl(element: HTMLElement): Promise<string> 
       const img = document.createElement("img");
       img.src = oCanvas.toDataURL("image/png");
       img.alt = "QR Code";
-      img.style.width = oCanvas.style.width || `${oCanvas.width}px`;
-      img.style.height = oCanvas.style.height || `${oCanvas.height}px`;
+      img.style.width = oCanvas.style.width || `${oCanvas.offsetWidth || 76}px`;
+      img.style.height = oCanvas.style.height || `${oCanvas.offsetHeight || 76}px`;
       img.style.display = "block";
       cCanvas.replaceWith(img);
     } catch {
@@ -88,10 +92,15 @@ async function captureSyahadahPngDataUrl(element: HTMLElement): Promise<string> 
     }
   });
 
-  // Kunci properti color-scheme & forced-color-adjust di seluruh turunan
+  // Kunci properti light-mode & pastikan tidak ada outline/highlight editor yang ikut ter-export
   clone.querySelectorAll<HTMLElement>("*").forEach((node) => {
     node.style.colorScheme = "light";
     node.style.setProperty("forced-color-adjust", "none");
+    node.style.outline = "none";
+    node.style.outlineOffset = "0";
+    if (node.style.backgroundColor === "rgba(37, 99, 235, 0.08)") {
+      node.style.backgroundColor = "transparent";
+    }
   });
 
   stage.appendChild(clone);

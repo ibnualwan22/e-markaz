@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Alert, Toast } from "@/lib/swal";
 import {
   EMARKAZ_SYAHADAH_H_MM,
+  EMARKAZ_SYAHADAH_H_PX,
   EMARKAZ_SYAHADAH_W_MM,
   EMARKAZ_SYAHADAH_W_PX,
   getPredikatNilai,
@@ -194,13 +195,24 @@ export default function PortalActionHub({
     const el = previewWrapRef.current;
     if (!el) return;
     const update = () => {
-      const avail = Math.max(240, el.clientWidth - 16);
-      setPreviewScale(Math.min(0.85, avail / EMARKAZ_SYAHADAH_W_PX));
+      const availW = Math.max(160, el.clientWidth);
+      const isMobile = window.innerWidth < 640;
+      const availH = Math.max(
+        180,
+        window.innerHeight - (isMobile ? 210 : 185),
+      );
+      const scaleW = availW / EMARKAZ_SYAHADAH_W_PX;
+      const scaleH = availH / EMARKAZ_SYAHADAH_H_PX;
+      setPreviewScale(Math.min(0.85, scaleW, scaleH));
     };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
   }, [previewSyahadah]);
 
   const selectedDuProgram = activePrograms.find((p) => p.id === duProgramId);
@@ -1228,32 +1240,33 @@ export default function PortalActionHub({
         </div>
       )}
 
-      {/* MODAL PREVIEW & CETAK SYAHADAH F4 LANDSCAPE */}
+      {/* MODAL PREVIEW & DOWNLOAD SYAHADAH F4 LANDSCAPE */}
       {previewSyahadah && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 print:p-0 print:bg-white print:static print:block"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-2 sm:p-4 print:p-0 print:bg-white print:static print:block"
           onClick={() => setPreviewSyahadah(null)}
         >
           <div
-            className="bg-surface border border-border rounded-xl max-w-5xl w-full p-5 space-y-4 max-h-[95vh] overflow-y-auto print:border-0 print:p-0 print:max-w-none print:max-h-none print:bg-white print:overflow-visible"
+            className="bg-surface border border-border rounded-xl max-w-5xl w-full p-3 sm:p-5 space-y-3 sm:space-y-4 max-h-[96vh] overflow-y-auto print:border-0 print:p-0 print:max-w-none print:max-h-none print:bg-white print:overflow-visible"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-              <div>
-                <h2 className="text-lg font-bold text-white">
-                  Syahadah — {previewSyahadah.programNama}
+            {/* Header Modal */}
+            <div className="no-print flex items-start sm:items-center justify-between gap-2 border-b border-border pb-2.5 sm:pb-3">
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-lg font-bold text-white truncate">
+                  Preview Syahadah — {previewSyahadah.programNama}
                 </h2>
-                <p className="text-xs text-gray-400">
-                  {previewSyahadah.namaLengkap} · {previewSyahadah.periodeNama}{" "}
-                  (F4 Landscape 330 × 215 mm)
+                <p className="text-[11px] sm:text-xs text-gray-400 truncate">
+                  {previewSyahadah.namaLengkap} · {previewSyahadah.periodeNama}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
+                {/* Tombol aksi lengkap di Desktop */}
                 <a
                   href={`/verifikasi/${previewSyahadah.pendaftaranId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-secondary text-xs font-bold inline-flex items-center gap-1.5"
+                  className="hidden sm:inline-flex btn btn-secondary text-xs font-bold items-center gap-1.5"
                 >
                   <FaExternalLinkAlt size={11} /> Verifikasi QR
                 </a>
@@ -1261,7 +1274,7 @@ export default function PortalActionHub({
                   type="button"
                   disabled={Boolean(downloadingType)}
                   onClick={() => handleDownloadSyahadah("png")}
-                  className="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                  className="hidden sm:inline-flex btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold items-center gap-1.5 disabled:opacity-50"
                 >
                   <FaFileImage />{" "}
                   {downloadingType === "png" ? "Menyiapkan PNG..." : "Download PNG"}
@@ -1270,7 +1283,7 @@ export default function PortalActionHub({
                   type="button"
                   disabled={Boolean(downloadingType)}
                   onClick={() => handleDownloadSyahadah("pdf")}
-                  className="btn btn-primary text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                  className="hidden sm:inline-flex btn btn-primary text-xs font-bold items-center gap-1.5 disabled:opacity-50"
                 >
                   <FaFilePdf />{" "}
                   {downloadingType === "pdf" ? "Menyiapkan PDF..." : "Download PDF"}
@@ -1278,27 +1291,29 @@ export default function PortalActionHub({
                 <button
                   type="button"
                   onClick={() => setPreviewSyahadah(null)}
-                  className="p-2 text-gray-400 hover:text-white"
+                  aria-label="Tutup preview"
+                  className="p-2 rounded-lg bg-gray-800/80 sm:bg-transparent text-gray-300 hover:text-white"
                 >
                   <FaTimes />
                 </button>
               </div>
             </div>
 
+            {/* Area Preview Responsif (otomatis menyesuaikan layar HP maupun Desktop) */}
             <div
               ref={previewWrapRef}
-              className="w-full overflow-x-auto flex justify-center print:overflow-visible print:block"
+              className="w-full overflow-hidden flex justify-center items-center py-1 print:overflow-visible print:block print:py-0"
             >
               <div
                 style={{
-                  width: `${EMARKAZ_SYAHADAH_W_MM * previewScale}mm`,
-                  height: `${EMARKAZ_SYAHADAH_H_MM * previewScale}mm`,
+                  width: `${Math.round(EMARKAZ_SYAHADAH_W_PX * previewScale)}px`,
+                  height: `${Math.round(EMARKAZ_SYAHADAH_H_PX * previewScale)}px`,
                 }}
-                className="print:!w-auto print:!h-auto"
+                className="relative overflow-hidden rounded-md shadow-2xl ring-1 ring-white/10 print:!w-auto print:!h-auto print:rounded-none print:shadow-none print:ring-0"
               >
                 <div
                   ref={syahadahDocRef}
-                  className="emarkaz-print-stage-wrap relative overflow-hidden bg-white shadow-2xl"
+                  className="emarkaz-print-stage-wrap relative overflow-hidden bg-white"
                   style={{
                     width: `${EMARKAZ_SYAHADAH_W_MM}mm`,
                     height: `${EMARKAZ_SYAHADAH_H_MM}mm`,
@@ -1314,6 +1329,33 @@ export default function PortalActionHub({
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Tombol Download Khusus HP (Preview + Download PDF / PNG) */}
+            <div className="no-print sm:hidden space-y-2 pt-2 border-t border-border">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(downloadingType)}
+                  onClick={() => handleDownloadSyahadah("pdf")}
+                  className="btn btn-primary w-full text-xs font-bold py-2.5 px-3 disabled:opacity-50"
+                >
+                  <FaFilePdf />{" "}
+                  {downloadingType === "pdf" ? "Menyiapkan..." : "Download PDF"}
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(downloadingType)}
+                  onClick={() => handleDownloadSyahadah("png")}
+                  className="btn bg-emerald-600 hover:bg-emerald-700 text-white w-full text-xs font-bold py-2.5 px-3 disabled:opacity-50"
+                >
+                  <FaFileImage />{" "}
+                  {downloadingType === "png" ? "Menyiapkan..." : "Download PNG"}
+                </button>
+              </div>
+              <p className="text-[11px] text-center text-gray-400">
+                File PDF/PNG yang diunduh tetap beresolusi penuh (F4 Landscape).
+              </p>
             </div>
           </div>
         </div>

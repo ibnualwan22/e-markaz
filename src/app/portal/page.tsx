@@ -218,7 +218,14 @@ export default async function PortalDashboard() {
     .filter((p) => p.status === "DITERIMA")
     .map((p) => {
       const progTpl = tplMap.get(p.programId) ?? null;
-      const effectiveTpl = progTpl || globalTpl;
+      const effectiveFieldPositions =
+        (progTpl?.fieldPositions as Partial<
+          Record<string, Partial<OnlineElementOffset>>
+        > | null) ??
+        (globalTpl?.fieldPositions as Partial<
+          Record<string, Partial<OnlineElementOffset>>
+        > | null) ??
+        null;
       const isPrivate = Boolean(p.program.isPrivate);
       const minPertemuan = p.program.minPertemuan ?? 0;
 
@@ -275,11 +282,7 @@ export default async function PortalDashboard() {
           nilai: p.nilaiAkumulatif,
           isMusyarokah: p.isMusyarokah,
         },
-        layout: mergeOnlineLayout(
-          (effectiveTpl?.fieldPositions as Partial<
-            Record<string, Partial<OnlineElementOffset>>
-          > | null) || null,
-        ),
+        layout: mergeOnlineLayout(effectiveFieldPositions),
         meta: (() => {
           const resolved = resolveSyahadahMeta(progTpl, globalTpl);
           return {

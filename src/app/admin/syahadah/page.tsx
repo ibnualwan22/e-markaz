@@ -6,6 +6,7 @@ import {
   DEFAULT_ONLINE_ELEMENT_FONT_SIZE,
   DEFAULT_SYAHADAH_META,
   EMARKAZ_SYAHADAH_H_MM,
+  EMARKAZ_SYAHADAH_H_PX,
   EMARKAZ_SYAHADAH_W_MM,
   EMARKAZ_SYAHADAH_W_PX,
   ONLINE_ELEMENT_LABELS,
@@ -46,6 +47,7 @@ type ProgramItem = { id: string; nama: string; namaArab: string | null };
 export default function AdminSyahadahPage() {
   const [programs, setPrograms] = useState<ProgramItem[]>([]);
   const [periodes, setPeriodes] = useState<PeriodeToggleRow[]>([]);
+  const [customProgramKeys, setCustomProgramKeys] = useState<string[]>([]);
   const [programKey, setProgramKey] = useState<string>("GLOBAL");
 
   const [backgroundUrl, setBackgroundUrl] = useState<string>(
@@ -87,7 +89,10 @@ export default function AdminSyahadahPage() {
     setSelectedEl(null);
     setDownloadingType(format);
     try {
-      await new Promise((r) => setTimeout(r, 60));
+      // Tunggu React selesai merender ulang dengan editorMode={false} agar tidak ada garis/outline editor
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
       const targetNode =
         (docWrapRef.current.querySelector("#syahadah-online-doc") as HTMLElement | null) ||
         docWrapRef.current;
@@ -120,6 +125,7 @@ export default function AdminSyahadahPage() {
         if (ignore || !json) return;
         setPrograms(json.programs || []);
         setPeriodes(json.periodes || []);
+        setCustomProgramKeys(json.customProgramKeys || []);
         const t = json.template;
         if (t) {
           setBackgroundUrl(t.backgroundUrl || DEFAULT_SYAHADAH_META.backgroundUrl);
@@ -270,6 +276,11 @@ export default function AdminSyahadahPage() {
         }),
       });
       if (!res.ok) throw new Error("Gagal menyimpan pengaturan syahadah");
+      if (programKey !== "GLOBAL") {
+        setCustomProgramKeys((prev) =>
+          prev.includes(programKey) ? prev : [...prev, programKey],
+        );
+      }
       Toast.fire({
         icon: "success",
         title: "Desain & layout syahadah berhasil disimpan",
@@ -278,6 +289,77 @@ export default function AdminSyahadahPage() {
       Alert.fire(
         "Gagal",
         err instanceof Error ? err.message : "Gagal menyimpan",
+        "error",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleApplyGlobalToAll = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/syahadah", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          programKey: "GLOBAL",
+          syncAllPrograms: true,
+          backgroundUrl,
+          fieldPositions: layout,
+          tanggalTerbit,
+          wajibAngket,
+          jabatanKiri,
+          namaKiri,
+          jabatanKanan,
+          namaKanan,
+          jabatanMudirIndo,
+          namaMudirIndo,
+          stempelUrl,
+          ttdKiriUrl,
+          ttdKananUrl,
+        }),
+      });
+      if (!res.ok) throw new Error("Gagal menyamakan layout ke semua program");
+      setCustomProgramKeys([]);
+      Toast.fire({
+        icon: "success",
+        title: "Layout Global berhasil diterapkan ke seluruh program di portal santri",
+      });
+    } catch (err: unknown) {
+      Alert.fire(
+        "Gagal",
+        err instanceof Error ? err.message : "Gagal menyamakan layout",
+        "error",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResetProgramOverride = async () => {
+    if (programKey === "GLOBAL") return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/syahadah", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          programKey,
+          resetProgramOverride: true,
+        }),
+      });
+      if (!res.ok) throw new Error("Gagal menghapus override program");
+      setCustomProgramKeys((prev) => prev.filter((k) => k !== programKey));
+      setProgramKey("GLOBAL");
+      Toast.fire({
+        icon: "success",
+        title: "Program dikembalikan mengikuti layout Global",
+      });
+    } catch (err: unknown) {
+      Alert.fire(
+        "Gagal",
+        err instanceof Error ? err.message : "Gagal reset override",
         "error",
       );
     } finally {
@@ -404,6 +486,7 @@ export default function AdminSyahadahPage() {
               {programs.map((p) => (
                 <option key={p.id} value={p.id}>
                   Khusus Program: {p.nama}
+                  {customProgramKeys.includes(p.id) ? " [Custom]" : ""}
                 </option>
               ))}
             </select>
@@ -471,6 +554,38 @@ export default function AdminSyahadahPage() {
             </label>
           </div>
         </div>
+
+        {programKey === "GLOBAL" && customProgramKeys.length > 0 && (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <p className="text-amber-200">
+              Ada <strong>{customProgramKeys.length} program</strong> yang masih memakai layout custom tersendiri sehingga tidak ikut layout Global.
+            </p>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleApplyGlobalToAll}
+              className="btn bg-amber-600 hover:bg-amber-700 text-white text-xs px-3 py-1.5 shrink-0"
+            >
+              Simpan &amp; Terapkan Global ke Semua Program
+            </button>
+          </div>
+        )}
+
+        {programKey !== "GLOBAL" && customProgramKeys.includes(programKey) && (
+          <div className="rounded-lg border border-blue-500/40 bg-blue-950/30 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <p className="text-blue-200">
+              Program ini sedang menggunakan layout custom tersendiri (mengabaikan layout Global).
+            </p>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleResetProgramOverride}
+              className="btn btn-secondary text-xs px-3 py-1.5 shrink-0"
+            >
+              Hapus Custom &amp; Ikuti Global
+            </button>
+          </div>
+        )}
 
         {showPejabat && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-4 border-t border-border">
@@ -734,15 +849,15 @@ export default function AdminSyahadahPage() {
         className="card p-4 bg-black/50 overflow-x-auto print:p-0 print:bg-white print:border-0"
       >
         <div
-          className="mx-auto"
+          className="mx-auto relative overflow-hidden shadow-2xl"
           style={{
-            width: `${EMARKAZ_SYAHADAH_W_MM * fitScale}mm`,
-            height: `${EMARKAZ_SYAHADAH_H_MM * fitScale}mm`,
+            width: `${Math.round(EMARKAZ_SYAHADAH_W_PX * fitScale)}px`,
+            height: `${Math.round(EMARKAZ_SYAHADAH_H_PX * fitScale)}px`,
           }}
         >
           <div
             ref={docWrapRef}
-            className="emarkaz-print-stage-wrap relative overflow-hidden bg-white shadow-2xl"
+            className="emarkaz-print-stage-wrap relative overflow-hidden bg-white"
             style={{
               width: `${EMARKAZ_SYAHADAH_W_MM}mm`,
               height: `${EMARKAZ_SYAHADAH_H_MM}mm`,
@@ -775,8 +890,8 @@ export default function AdminSyahadahPage() {
                 ttdKiriUrl,
                 ttdKananUrl,
               }}
-              editorMode
-              selectedElement={selectedEl}
+              editorMode={!downloadingType}
+              selectedElement={downloadingType ? null : selectedEl}
               onSelectElement={setSelectedEl}
             />
           </div>

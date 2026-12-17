@@ -192,6 +192,7 @@ export default function SyahadahOnlineDocument({
       {editorMode && (
         <>
           <div
+            data-editor-only="true"
             style={{
               position: "absolute",
               top: 0,
@@ -204,6 +205,7 @@ export default function SyahadahOnlineDocument({
             }}
           />
           <div
+            data-editor-only="true"
             style={{
               position: "absolute",
               top: "50%",

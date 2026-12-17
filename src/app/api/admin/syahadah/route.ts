@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const programKey = searchParams.get("programKey") || "GLOBAL";
 
-  const [programs, periodes, tpl, globalTpl] = await Promise.all([
+  const [programs, periodes, tpl, globalTpl, allTemplates] = await Promise.all([
     prisma.program.findMany({
       where: { statusAktif: true },
       select: { id: true, nama: true, namaArab: true },
@@ -46,20 +47,26 @@ export async function GET(req: NextRequest) {
     programKey !== "GLOBAL"
       ? prisma.syahadahTemplate.findUnique({ where: { programKey: "GLOBAL" } })
       : Promise.resolve(null),
+    prisma.syahadahTemplate.findMany({
+      where: { programKey: { not: "GLOBAL" } },
+      select: { programKey: true, fieldPositions: true },
+    }),
   ]);
 
-  const src = tpl || globalTpl;
+  const effectiveFieldPositions =
+    (tpl?.fieldPositions as Partial<Record<string, Partial<OnlineElementOffset>>> | null) ??
+    (globalTpl?.fieldPositions as Partial<Record<string, Partial<OnlineElementOffset>>> | null) ??
+    null;
   const resolvedMeta = resolveSyahadahMeta(tpl, globalTpl);
+  const customProgramKeys = allTemplates.map((t) => t.programKey);
   return NextResponse.json({
     programs,
     periodes,
+    customProgramKeys,
     template: {
       programKey,
       backgroundUrl: resolvedMeta.backgroundUrl,
-      fieldPositions: mergeOnlineLayout(
-        (src?.fieldPositions as Partial<Record<string, Partial<OnlineElementOffset>>> | null) ||
-          null,
-      ),
+      fieldPositions: mergeOnlineLayout(effectiveFieldPositions),
       tanggalTerbit:
         tpl?.tanggalTerbit ?? globalTpl?.tanggalTerbit ?? "٣٠ ديسمبر ٢٠٢٦",
       terbitAktif: tpl?.terbitAktif ?? globalTpl?.terbitAktif ?? false,
@@ -97,6 +104,28 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ success: true, periode: updated });
   }
 
+  // Hapus override khusus program agar kembali mengikuti template GLOBAL
+  if (body.resetProgramOverride && typeof body.programKey === "string" && body.programKey !== "GLOBAL") {
+    await prisma.syahadahTemplate.deleteMany({
+      where: { programKey: body.programKey },
+    });
+    revalidatePath("/portal");
+    revalidatePath("/admin/syahadah");
+    revalidatePath("/verifikasi", "layout");
+    return NextResponse.json({ success: true, reset: true });
+  }
+
+  // Samakan semua program agar mengikuti layout GLOBAL (hapus override program lama)
+  if (body.applyGlobalToAllPrograms) {
+    await prisma.syahadahTemplate.deleteMany({
+      where: { programKey: { not: "GLOBAL" } },
+    });
+    revalidatePath("/portal");
+    revalidatePath("/admin/syahadah");
+    revalidatePath("/verifikasi", "layout");
+    return NextResponse.json({ success: true, appliedAll: true });
+  }
+
   const programKey = String(body.programKey || "GLOBAL");
   const fields = {
     backgroundUrl: normalizeSyahadahMetaForSave("backgroundUrl", body.backgroundUrl),
@@ -123,6 +152,17 @@ export async function PUT(req: NextRequest) {
     update: fields,
     create: { programKey, ...fields },
   });
+
+  // Jika admin menyimpan GLOBAL dengan opsi syncAll, hapus override lama agar semua program ikut layout baru
+  if (programKey === "GLOBAL" && body.syncAllPrograms) {
+    await prisma.syahadahTemplate.deleteMany({
+      where: { programKey: { not: "GLOBAL" } },
+    });
+  }
+
+  revalidatePath("/portal");
+  revalidatePath("/admin/syahadah");
+  revalidatePath("/verifikasi", "layout");
 
   return NextResponse.json({ success: true, data: saved });
 }
