@@ -92,16 +92,74 @@ export const ONLINE_ELEMENT_LABELS: Record<OnlineLayoutElementKey, string> = {
 
 export const DEFAULT_SYAHADAH_META = {
   backgroundUrl: "/images/syahadah-online.webp",
-  jabatanKiri: "الرئيس العام لمركز العربية",
-  namaKiri: "ريكو أندريان البكالوريوس",
+  jabatanKiri: "الرئيسة العامة المركز العربية عن بعد",
+  namaKiri: "رحمواتي، الماجيستير",
   jabatanKanan: "أمينة المناهج للتعليم عن بعد",
   namaKanan: "إسما يونيا ساري",
   jabatanMudirIndo: "Mudir Markaz Arabiyah",
-  namaMudirIndo: "Rico Andrian, S.Pd",
+  namaMudirIndo: "Rahmawati, M.Pd",
   stempelUrl: "/images/stamp.png",
-  ttdKiriUrl: "/images/signature.png",
-  ttdKananUrl: "/images/signature.png",
+  ttdKiriUrl: "/images/ttd-kiri.png",
+  ttdKananUrl: "/images/ttd-kanan.png",
 };
+
+const LEGACY_SYAHADAH_DEFAULTS: Partial<
+  Record<keyof typeof DEFAULT_SYAHADAH_META, readonly string[]>
+> = {
+  jabatanKiri: ["الرئيس العام لمركز العربية"],
+  namaKiri: ["ريكو أندريان البكالوريوس"],
+  namaMudirIndo: ["Rico Andrian, S.Pd"],
+  ttdKiriUrl: ["/images/signature.png"],
+  ttdKananUrl: ["/images/signature.png"],
+};
+
+export type SyahadahMetaFields = Partial<
+  Record<keyof typeof DEFAULT_SYAHADAH_META, string | null | undefined>
+>;
+
+export function pickSyahadahMetaField<K extends keyof typeof DEFAULT_SYAHADAH_META>(
+  key: K,
+  ...candidates: Array<string | null | undefined>
+): string {
+  const legacyValues: readonly string[] = LEGACY_SYAHADAH_DEFAULTS[key] ?? [];
+  for (const raw of candidates) {
+    const val = typeof raw === "string" ? raw.trim() : "";
+    if (!val) continue;
+    if (legacyValues.includes(val)) continue;
+    return val;
+  }
+  return DEFAULT_SYAHADAH_META[key];
+}
+
+export function normalizeSyahadahMetaForSave<K extends keyof typeof DEFAULT_SYAHADAH_META>(
+  key: K,
+  raw: unknown,
+): string | null {
+  const val = typeof raw === "string" ? raw.trim() : "";
+  if (!val || val === DEFAULT_SYAHADAH_META[key]) return null;
+  const legacyValues: readonly string[] = LEGACY_SYAHADAH_DEFAULTS[key] ?? [];
+  if (legacyValues.includes(val)) return null;
+  return val;
+}
+
+export function resolveSyahadahMeta(
+  ...sources: Array<SyahadahMetaFields | null | undefined>
+): typeof DEFAULT_SYAHADAH_META {
+  const pick = <K extends keyof typeof DEFAULT_SYAHADAH_META>(key: K) =>
+    pickSyahadahMetaField(key, ...sources.map((s) => s?.[key]));
+  return {
+    backgroundUrl: pick("backgroundUrl"),
+    jabatanKiri: pick("jabatanKiri"),
+    namaKiri: pick("namaKiri"),
+    jabatanKanan: pick("jabatanKanan"),
+    namaKanan: pick("namaKanan"),
+    jabatanMudirIndo: pick("jabatanMudirIndo"),
+    namaMudirIndo: pick("namaMudirIndo"),
+    stempelUrl: pick("stempelUrl"),
+    ttdKiriUrl: pick("ttdKiriUrl"),
+    ttdKananUrl: pick("ttdKananUrl"),
+  };
+}
 
 export function getDefaultOnlineLayout(): OnlineLayoutData {
   const layout: Partial<OnlineLayoutData> = {};

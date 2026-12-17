@@ -35,16 +35,26 @@ export async function POST(req: NextRequest) {
 
     const pendaftaran = await prisma.pendaftaran.findUnique({
       where: { id: pendaftaranId },
+      include: { angketRespon: { select: { santriId: true } } },
     });
     if (
       !pendaftaran ||
       (pendaftaran.userId !== session.user.id &&
-        santri.pendaftaranId !== pendaftaran.id)
+        santri.pendaftaranId !== pendaftaran.id &&
+        pendaftaran.angketRespon?.santriId !== santri.id)
     ) {
       return NextResponse.json(
         { error: "Pendaftaran tidak valid untuk akun ini" },
         { status: 403 },
       );
+    }
+
+    // Backfill userId jika data pendaftaran lama belum terhubung ke userId
+    if (!pendaftaran.userId) {
+      await prisma.pendaftaran.update({
+        where: { id: pendaftaran.id },
+        data: { userId: session.user.id },
+      });
     }
 
     // Validasi semua pertanyaan wajib yang aktif

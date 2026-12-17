@@ -11,9 +11,9 @@ import {
 import Link from "next/link";
 import { getSantriDurationInfo } from "@/lib/santri-status";
 import {
-  DEFAULT_SYAHADAH_META,
   convertToArabicNumerals,
   mergeOnlineLayout,
+  resolveSyahadahMeta,
   type AngketTipe,
   type OnlineElementOffset,
 } from "@/lib/syahadah-emarkaz";
@@ -26,13 +26,27 @@ import PortalActionHub, {
 
 export const dynamic = "force-dynamic";
 
+const ARABIC_MONTHS = [
+  "يناير",
+  "فبراير",
+  "مارس",
+  "أبريل",
+  "مايو",
+  "يونيو",
+  "يوليو",
+  "أغسطس",
+  "سبتمبر",
+  "أكتوبر",
+  "نوفمبر",
+  "ديسمبر",
+];
+
 function fallbackArabicDate(date: Date): string {
-  const formatted = new Date(date).toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-  return convertToArabicNumerals(formatted);
+  const d = new Date(date);
+  const day = convertToArabicNumerals(d.getDate());
+  const month = ARABIC_MONTHS[d.getMonth()] ?? "";
+  const year = convertToArabicNumerals(d.getFullYear());
+  return `${day} ${month} ${year}`;
 }
 
 export default async function PortalDashboard() {
@@ -130,6 +144,7 @@ export default async function PortalDashboard() {
         OR: [
           ...(session?.user?.id ? [{ userId: session.user.id }] : []),
           { id: santriData.pendaftaranId },
+          { angketRespon: { santriId: santriData.id } },
         ],
       },
       include: {
@@ -265,40 +280,19 @@ export default async function PortalDashboard() {
             Record<string, Partial<OnlineElementOffset>>
           > | null) || null,
         ),
-        meta: {
-          backgroundUrl:
-            progTpl?.backgroundUrl ??
-            globalTpl?.backgroundUrl ??
-            DEFAULT_SYAHADAH_META.backgroundUrl,
-          jabatanKiri:
-            progTpl?.jabatanKiri ??
-            globalTpl?.jabatanKiri ??
-            DEFAULT_SYAHADAH_META.jabatanKiri,
-          namaKiri:
-            progTpl?.namaKiri ??
-            globalTpl?.namaKiri ??
-            DEFAULT_SYAHADAH_META.namaKiri,
-          jabatanKanan:
-            progTpl?.jabatanKanan ??
-            globalTpl?.jabatanKanan ??
-            DEFAULT_SYAHADAH_META.jabatanKanan,
-          namaKanan:
-            progTpl?.namaKanan ??
-            globalTpl?.namaKanan ??
-            DEFAULT_SYAHADAH_META.namaKanan,
-          stempelUrl:
-            progTpl?.stempelUrl ??
-            globalTpl?.stempelUrl ??
-            DEFAULT_SYAHADAH_META.stempelUrl,
-          ttdKiriUrl:
-            progTpl?.ttdKiriUrl ??
-            globalTpl?.ttdKiriUrl ??
-            DEFAULT_SYAHADAH_META.ttdKiriUrl,
-          ttdKananUrl:
-            progTpl?.ttdKananUrl ??
-            globalTpl?.ttdKananUrl ??
-            DEFAULT_SYAHADAH_META.ttdKananUrl,
-        },
+        meta: (() => {
+          const resolved = resolveSyahadahMeta(progTpl, globalTpl);
+          return {
+            backgroundUrl: resolved.backgroundUrl,
+            jabatanKiri: resolved.jabatanKiri,
+            namaKiri: resolved.namaKiri,
+            jabatanKanan: resolved.jabatanKanan,
+            namaKanan: resolved.namaKanan,
+            stempelUrl: resolved.stempelUrl,
+            ttdKiriUrl: resolved.ttdKiriUrl,
+            ttdKananUrl: resolved.ttdKananUrl,
+          };
+        })(),
       };
     });
 

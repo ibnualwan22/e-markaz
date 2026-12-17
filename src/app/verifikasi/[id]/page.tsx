@@ -2,8 +2,8 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import {
-  DEFAULT_SYAHADAH_META,
   getPredikatNilai,
+  resolveSyahadahMeta,
 } from "@/lib/syahadah-emarkaz";
 import VerifikasiPrintButton from "./VerifikasiPrintButton";
 
@@ -87,22 +87,11 @@ export default async function VerifikasiSyahadahPage({
     ? `Program Private (${periodeAwalIndo} – ${periodeAkhirIndo})`
     : `${pendaftaran.periode?.nama || "-"} (${periodeAwalIndo} – ${periodeAkhirIndo})`;
 
-  const jabatanMudirIndo =
-    progTpl?.jabatanMudirIndo ||
-    globalTpl?.jabatanMudirIndo ||
-    DEFAULT_SYAHADAH_META.jabatanMudirIndo;
-  const namaMudirIndo =
-    progTpl?.namaMudirIndo ||
-    globalTpl?.namaMudirIndo ||
-    DEFAULT_SYAHADAH_META.namaMudirIndo;
-  const stempelUrl =
-    progTpl?.stempelUrl ||
-    globalTpl?.stempelUrl ||
-    DEFAULT_SYAHADAH_META.stempelUrl;
-  const ttdKiriUrl =
-    progTpl?.ttdKiriUrl ||
-    globalTpl?.ttdKiriUrl ||
-    DEFAULT_SYAHADAH_META.ttdKiriUrl;
+  const resolvedMeta = resolveSyahadahMeta(progTpl, globalTpl);
+  const jabatanMudirIndo = resolvedMeta.jabatanMudirIndo;
+  const namaMudirIndo = resolvedMeta.namaMudirIndo;
+  const stempelUrl = resolvedMeta.stempelUrl;
+  const ttdKiriUrl = resolvedMeta.ttdKiriUrl;
 
   const isMusyarokah =
     pendaftaran.isMusyarokah || pendaftaran.nilaiAkumulatif === null;

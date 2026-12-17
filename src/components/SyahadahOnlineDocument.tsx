@@ -9,6 +9,7 @@ import {
   EMARKAZ_SYAHADAH_W_MM,
   convertToArabicNumerals,
   getDefaultOnlineLayout,
+  pickSyahadahMetaField,
   type OnlineLayoutData,
   type OnlineLayoutElementKey,
 } from "@/lib/syahadah-emarkaz";
@@ -91,18 +92,20 @@ export default function SyahadahOnlineDocument({
   onSelectElement,
 }: Props) {
   const lo = layout || getDefaultOnlineLayout();
-  const bgSrc = meta?.backgroundUrl || DEFAULT_SYAHADAH_META.backgroundUrl;
+  const bgSrc = pickSyahadahMetaField("backgroundUrl", meta?.backgroundUrl);
   const isTurats = data.programIndo.toLowerCase().includes("turats");
 
+  const resolvedJabatanKiri = pickSyahadahMetaField("jabatanKiri", meta?.jabatanKiri);
   const jabatanKiri =
-    meta?.jabatanKiri ||
-    (isTurats ? "الرئيس العام لمركز التراث" : DEFAULT_SYAHADAH_META.jabatanKiri);
-  const namaKiri = meta?.namaKiri || DEFAULT_SYAHADAH_META.namaKiri;
-  const jabatanKanan = meta?.jabatanKanan || DEFAULT_SYAHADAH_META.jabatanKanan;
-  const namaKanan = meta?.namaKanan || DEFAULT_SYAHADAH_META.namaKanan;
-  const stempelUrl = meta?.stempelUrl || DEFAULT_SYAHADAH_META.stempelUrl;
-  const ttdKiriUrl = meta?.ttdKiriUrl || DEFAULT_SYAHADAH_META.ttdKiriUrl;
-  const ttdKananUrl = meta?.ttdKananUrl || DEFAULT_SYAHADAH_META.ttdKananUrl;
+    isTurats && resolvedJabatanKiri === DEFAULT_SYAHADAH_META.jabatanKiri
+      ? "الرئيس العام لمركز التراث"
+      : resolvedJabatanKiri;
+  const namaKiri = pickSyahadahMetaField("namaKiri", meta?.namaKiri);
+  const jabatanKanan = pickSyahadahMetaField("jabatanKanan", meta?.jabatanKanan);
+  const namaKanan = pickSyahadahMetaField("namaKanan", meta?.namaKanan);
+  const stempelUrl = pickSyahadahMetaField("stempelUrl", meta?.stempelUrl);
+  const ttdKiriUrl = pickSyahadahMetaField("ttdKiriUrl", meta?.ttdKiriUrl);
+  const ttdKananUrl = pickSyahadahMetaField("ttdKananUrl", meta?.ttdKananUrl);
 
   const isMusyarokah = data.isMusyarokah || data.nilai === null;
   const nilaiArab =
@@ -153,8 +156,16 @@ export default function SyahadahOnlineDocument({
         height: `${EMARKAZ_SYAHADAH_H_MM}mm`,
         position: "relative",
         overflow: "hidden",
-        fontFamily: "'Traditional Arabic', 'Scheherazade New', 'Amiri', Georgia, serif",
+        fontFamily: "var(--font-amiri), 'Amiri', 'Traditional Arabic', Georgia, serif",
         background: "#ffffff",
+        backgroundColor: "#ffffff",
+        color: "#1a0e00",
+        colorScheme: "light",
+        forcedColorAdjust: "none",
+        WebkitTextSizeAdjust: "none",
+        textSizeAdjust: "none",
+        WebkitPrintColorAdjust: "exact",
+        printColorAdjust: "exact",
         flexShrink: 0,
       }}
       onClick={() => editorMode && onSelectElement?.(null)}
@@ -294,7 +305,7 @@ export default function SyahadahOnlineDocument({
         <div
           {...ep("paragrafPembuka", {
             fontSize: `${fontPt("paragrafPembuka", 18)}pt`,
-            lineHeight: 1.9,
+            lineHeight: 1.65,
             color: "#1a0e00",
             textAlign: "center",
             marginBottom: "2mm",
@@ -340,7 +351,7 @@ export default function SyahadahOnlineDocument({
         <p
           {...ep("pengantarProgram", {
             fontSize: `${fontPt("pengantarProgram", 18)}pt`,
-            lineHeight: 1.9,
+            lineHeight: 1.65,
             color: "#1a0e00",
             textAlign: "center",
             margin: 0,
@@ -355,7 +366,7 @@ export default function SyahadahOnlineDocument({
         <p
           {...ep("teksProgram", {
             fontSize: `${fontPt("teksProgram", 18)}pt`,
-            lineHeight: 1.9,
+            lineHeight: 1.65,
             color: "#1a0e00",
             textAlign: "center",
             margin: 0,
@@ -373,7 +384,7 @@ export default function SyahadahOnlineDocument({
         <p
           {...ep("teksPeriode", {
             fontSize: `${fontPt("teksPeriode", 18)}pt`,
-            lineHeight: 1.9,
+            lineHeight: 1.65,
             fontWeight: 700,
             textAlign: "center",
             margin: 0,
@@ -392,7 +403,7 @@ export default function SyahadahOnlineDocument({
           <p
             {...ep("rataRata", {
               fontSize: `${fontPt("rataRata", 20)}pt`,
-              lineHeight: 1.9,
+              lineHeight: 1.65,
               color: "#1a0e00",
               textAlign: "center",
               margin: 0,
@@ -408,7 +419,7 @@ export default function SyahadahOnlineDocument({
         <p
           {...ep("doaPenutup", {
             fontSize: `${fontPt("doaPenutup", 20)}pt`,
-            lineHeight: 1.9,
+            lineHeight: 1.65,
             color: "#1a0e00",
             textAlign: "center",
             margin: 0,

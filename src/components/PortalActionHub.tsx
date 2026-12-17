@@ -123,7 +123,12 @@ export default function PortalActionHub({
   pertanyaanList: PortalPertanyaan[];
 }) {
   const router = useRouter();
-  const [syahadahItems, setSyahadahItems] = useState(initialSyahadahItems);
+  const [filledAngketIds, setFilledAngketIds] = useState<string[]>([]);
+  const syahadahItems = initialSyahadahItems.map((it) =>
+    filledAngketIds.includes(it.pendaftaranId)
+      ? { ...it, sudahIsiAngket: true }
+      : it,
+  );
 
   // --- State Modal Daftar Ulang ---
   const [showDaftarUlang, setShowDaftarUlang] = useState(false);
@@ -399,10 +404,10 @@ export default function PortalActionHub({
         ...angketTarget,
         sudahIsiAngket: true,
       };
-      setSyahadahItems((prev) =>
-        prev.map((it) =>
-          it.pendaftaranId === angketTarget.pendaftaranId ? updatedItem : it,
-        ),
+      setFilledAngketIds((prev) =>
+        prev.includes(angketTarget.pendaftaranId)
+          ? prev
+          : [...prev, angketTarget.pendaftaranId],
       );
       setAngketTarget(null);
       setJawaban({});
@@ -437,21 +442,19 @@ export default function PortalActionHub({
       {/* 1. KARTU STATUS DURASI & LANJUT PERIODE / DAFTAR ULANG */}
       <div
         id="daftar-ulang"
-        className={`no-print card p-6 border ${
-          durationInfo.isEffectivelyActive
-            ? "border-emerald-500/30 bg-gradient-to-br from-emerald-950/30 to-surface"
-            : "border-red-500/40 bg-gradient-to-br from-red-950/30 to-surface"
-        }`}
+        className={`no-print card p-6 border ${durationInfo.isEffectivelyActive
+          ? "border-emerald-500/30 bg-gradient-to-br from-emerald-950/30 to-surface"
+          : "border-red-500/40 bg-gradient-to-br from-red-950/30 to-surface"
+          }`}
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
               <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                  durationInfo.isEffectivelyActive
-                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                    : "bg-red-500/20 text-red-300 border border-red-500/30"
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${durationInfo.isEffectivelyActive
+                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                  : "bg-red-500/20 text-red-300 border border-red-500/30"
+                  }`}
               >
                 {durationInfo.isEffectivelyActive ? (
                   durationInfo.isWaitingStart ? (
@@ -633,21 +636,19 @@ export default function PortalActionHub({
                         {item.programNama}
                       </span>
                       <span
-                        className={`text-xs px-2.5 py-0.5 rounded-full ${
-                          item.isPrivate
-                            ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                            : "bg-gray-800 text-gray-300"
-                        }`}
+                        className={`text-xs px-2.5 py-0.5 rounded-full ${item.isPrivate
+                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                          : "bg-gray-800 text-gray-300"
+                          }`}
                       >
                         {item.periodeNama}
                       </span>
                       {item.isPrivate && item.minPertemuan > 0 && (
                         <span
-                          className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
-                            memenuhiPertemuan
-                              ? "bg-emerald-500/15 text-emerald-300"
-                              : "bg-sky-500/15 text-sky-300"
-                          }`}
+                          className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${memenuhiPertemuan
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-sky-500/15 text-sky-300"
+                            }`}
                         >
                           Pertemuan: {item.jumlahHadir} / {item.minPertemuan}
                         </span>
@@ -692,7 +693,10 @@ export default function PortalActionHub({
                         }}
                         className="btn bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-2"
                       >
-                        <FaClipboardCheck /> Isi Angket &amp; Buka Syahadah
+                        <FaClipboardCheck />{" "}
+                        {syahadahItems.length > 1
+                          ? `Isi Angket (${item.programNama})`
+                          : "Isi Angket & Buka Syahadah"}
                       </button>
                     ) : bisaBukaSyahadah ? (
                       <>
@@ -701,7 +705,10 @@ export default function PortalActionHub({
                           onClick={() => setPreviewSyahadah(item)}
                           className="btn btn-primary text-xs font-bold inline-flex items-center gap-1.5"
                         >
-                          <FaDownload /> Lihat &amp; Download Syahadah
+                          <FaDownload />{" "}
+                          {syahadahItems.length > 1
+                            ? `Download Syahadah (${item.programNama})`
+                            : "Lihat & Download Syahadah"}
                         </button>
                         <a
                           href={`/verifikasi/${item.pendaftaranId}`}
@@ -760,13 +767,12 @@ export default function PortalActionHub({
                       <p className="text-xs text-blue-400">{r.periodeNama}</p>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        r.status === "DITERIMA"
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : r.status === "MENUNGGU"
-                            ? "bg-amber-500/20 text-amber-300"
-                            : "bg-red-500/20 text-red-300"
-                      }`}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === "DITERIMA"
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : r.status === "MENUNGGU"
+                          ? "bg-amber-500/20 text-amber-300"
+                          : "bg-red-500/20 text-red-300"
+                        }`}
                     >
                       {r.status}
                     </span>
@@ -1149,11 +1155,10 @@ export default function PortalActionHub({
                             onClick={() =>
                               setJawaban((prev) => ({ ...prev, [q.id]: star }))
                             }
-                            className={`text-2xl transition ${
-                              active
-                                ? "text-yellow-400 scale-110"
-                                : "text-gray-600 hover:text-yellow-300"
-                            }`}
+                            className={`text-2xl transition ${active
+                              ? "text-yellow-400 scale-110"
+                              : "text-gray-600 hover:text-yellow-300"
+                              }`}
                           >
                             <FaStar />
                           </button>

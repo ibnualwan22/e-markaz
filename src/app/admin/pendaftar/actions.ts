@@ -96,6 +96,14 @@ export async function accPendaftaran(id: string) {
         username = pendaftar.user.username;
         const existingSantri = pendaftar.user.santri;
 
+        // Pastikan pendaftaran lama tetap terikat ke userId agar riwayat, angket & syahadah lama tidak hilang
+        if (existingSantri.pendaftaranId && existingSantri.pendaftaranId !== pendaftar.id) {
+          await tx.pendaftaran.updateMany({
+            where: { id: existingSantri.pendaftaranId, userId: null },
+            data: { userId: pendaftar.user.id },
+          });
+        }
+
         await tx.santri.update({
           where: { id: existingSantri.id },
           data: {
@@ -155,6 +163,12 @@ export async function accPendaftaran(id: string) {
       });
 
       if (existingSantri) {
+        if (existingSantri.pendaftaranId && existingSantri.pendaftaranId !== id) {
+          await tx.pendaftaran.updateMany({
+            where: { id: existingSantri.pendaftaranId, userId: null },
+            data: { userId: user.id },
+          });
+        }
         await tx.santri.update({
           where: { id: existingSantri.id },
           data: { pendaftaranId: id, isActive: targetIsActive, masaBerlaku: null },

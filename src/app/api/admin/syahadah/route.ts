@@ -3,8 +3,9 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
-  DEFAULT_SYAHADAH_META,
   mergeOnlineLayout,
+  normalizeSyahadahMetaForSave,
+  resolveSyahadahMeta,
   type OnlineElementOffset,
 } from "@/lib/syahadah-emarkaz";
 
@@ -48,15 +49,13 @@ export async function GET(req: NextRequest) {
   ]);
 
   const src = tpl || globalTpl;
+  const resolvedMeta = resolveSyahadahMeta(tpl, globalTpl);
   return NextResponse.json({
     programs,
     periodes,
     template: {
       programKey,
-      backgroundUrl:
-        tpl?.backgroundUrl ??
-        globalTpl?.backgroundUrl ??
-        DEFAULT_SYAHADAH_META.backgroundUrl,
+      backgroundUrl: resolvedMeta.backgroundUrl,
       fieldPositions: mergeOnlineLayout(
         (src?.fieldPositions as Partial<Record<string, Partial<OnlineElementOffset>>> | null) ||
           null,
@@ -65,40 +64,15 @@ export async function GET(req: NextRequest) {
         tpl?.tanggalTerbit ?? globalTpl?.tanggalTerbit ?? "٣٠ ديسمبر ٢٠٢٦",
       terbitAktif: tpl?.terbitAktif ?? globalTpl?.terbitAktif ?? false,
       wajibAngket: tpl?.wajibAngket ?? globalTpl?.wajibAngket ?? true,
-      jabatanKiri:
-        tpl?.jabatanKiri ??
-        globalTpl?.jabatanKiri ??
-        DEFAULT_SYAHADAH_META.jabatanKiri,
-      namaKiri:
-        tpl?.namaKiri ?? globalTpl?.namaKiri ?? DEFAULT_SYAHADAH_META.namaKiri,
-      jabatanKanan:
-        tpl?.jabatanKanan ??
-        globalTpl?.jabatanKanan ??
-        DEFAULT_SYAHADAH_META.jabatanKanan,
-      namaKanan:
-        tpl?.namaKanan ??
-        globalTpl?.namaKanan ??
-        DEFAULT_SYAHADAH_META.namaKanan,
-      jabatanMudirIndo:
-        tpl?.jabatanMudirIndo ??
-        globalTpl?.jabatanMudirIndo ??
-        DEFAULT_SYAHADAH_META.jabatanMudirIndo,
-      namaMudirIndo:
-        tpl?.namaMudirIndo ??
-        globalTpl?.namaMudirIndo ??
-        DEFAULT_SYAHADAH_META.namaMudirIndo,
-      stempelUrl:
-        tpl?.stempelUrl ??
-        globalTpl?.stempelUrl ??
-        DEFAULT_SYAHADAH_META.stempelUrl,
-      ttdKiriUrl:
-        tpl?.ttdKiriUrl ??
-        globalTpl?.ttdKiriUrl ??
-        DEFAULT_SYAHADAH_META.ttdKiriUrl,
-      ttdKananUrl:
-        tpl?.ttdKananUrl ??
-        globalTpl?.ttdKananUrl ??
-        DEFAULT_SYAHADAH_META.ttdKananUrl,
+      jabatanKiri: resolvedMeta.jabatanKiri,
+      namaKiri: resolvedMeta.namaKiri,
+      jabatanKanan: resolvedMeta.jabatanKanan,
+      namaKanan: resolvedMeta.namaKanan,
+      jabatanMudirIndo: resolvedMeta.jabatanMudirIndo,
+      namaMudirIndo: resolvedMeta.namaMudirIndo,
+      stempelUrl: resolvedMeta.stempelUrl,
+      ttdKiriUrl: resolvedMeta.ttdKiriUrl,
+      ttdKananUrl: resolvedMeta.ttdKananUrl,
     },
   });
 }
@@ -124,24 +98,24 @@ export async function PUT(req: NextRequest) {
   }
 
   const programKey = String(body.programKey || "GLOBAL");
-  const rawBg = typeof body.backgroundUrl === "string" ? body.backgroundUrl.trim() : "";
-  const normalizedBg =
-    !rawBg || rawBg === DEFAULT_SYAHADAH_META.backgroundUrl ? null : rawBg;
   const fields = {
-    backgroundUrl: normalizedBg,
+    backgroundUrl: normalizeSyahadahMetaForSave("backgroundUrl", body.backgroundUrl),
     fieldPositions: body.fieldPositions || null,
     tanggalTerbit: body.tanggalTerbit || null,
     terbitAktif: Boolean(body.terbitAktif),
     wajibAngket: body.wajibAngket !== false,
-    jabatanKiri: body.jabatanKiri || null,
-    namaKiri: body.namaKiri || null,
-    jabatanKanan: body.jabatanKanan || null,
-    namaKanan: body.namaKanan || null,
-    jabatanMudirIndo: body.jabatanMudirIndo || null,
-    namaMudirIndo: body.namaMudirIndo || null,
-    stempelUrl: body.stempelUrl || null,
-    ttdKiriUrl: body.ttdKiriUrl || null,
-    ttdKananUrl: body.ttdKananUrl || null,
+    jabatanKiri: normalizeSyahadahMetaForSave("jabatanKiri", body.jabatanKiri),
+    namaKiri: normalizeSyahadahMetaForSave("namaKiri", body.namaKiri),
+    jabatanKanan: normalizeSyahadahMetaForSave("jabatanKanan", body.jabatanKanan),
+    namaKanan: normalizeSyahadahMetaForSave("namaKanan", body.namaKanan),
+    jabatanMudirIndo: normalizeSyahadahMetaForSave(
+      "jabatanMudirIndo",
+      body.jabatanMudirIndo,
+    ),
+    namaMudirIndo: normalizeSyahadahMetaForSave("namaMudirIndo", body.namaMudirIndo),
+    stempelUrl: normalizeSyahadahMetaForSave("stempelUrl", body.stempelUrl),
+    ttdKiriUrl: normalizeSyahadahMetaForSave("ttdKiriUrl", body.ttdKiriUrl),
+    ttdKananUrl: normalizeSyahadahMetaForSave("ttdKananUrl", body.ttdKananUrl),
   };
 
   const saved = await prisma.syahadahTemplate.upsert({

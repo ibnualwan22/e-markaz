@@ -17,30 +17,112 @@ function sanitizeFilename(name: string): string {
     .slice(0, 80);
 }
 
+async function waitForImages(root: HTMLElement): Promise<void> {
+  const imgs = Array.from(root.querySelectorAll("img"));
+  await Promise.all(
+    imgs.map(async (img) => {
+      try {
+        if (!img.complete) {
+          await new Promise<void>((resolve) => {
+            img.addEventListener("load", () => resolve(), { once: true });
+            img.addEventListener("error", () => resolve(), { once: true });
+          });
+        }
+        if (typeof img.decode === "function") {
+          await img.decode();
+        }
+      } catch {
+        // lanjut meski decode satu gambar gagal
+      }
+    }),
+  );
+}
+
 async function captureSyahadahPngDataUrl(element: HTMLElement): Promise<string> {
   if (typeof document !== "undefined" && document.fonts?.ready) {
     await document.fonts.ready;
   }
 
-  const options = {
-    pixelRatio: 2,
-    cacheBust: true,
-    width: EMARKAZ_SYAHADAH_W_PX,
-    height: EMARKAZ_SYAHADAH_H_PX,
-    backgroundColor: "#ffffff",
-    style: {
-      transform: "none",
-      margin: "0",
-    },
-  };
+  // Render clone off-screen pada skala 1:1 (lepas dari parent transform: scale() di mobile
+  // dan terlindung dari paksaan dark-mode browser HP seperti MIUI/Chrome Auto-Dark)
+  const stage = document.createElement("div");
+  stage.style.position = "fixed";
+  stage.style.left = "-10000px";
+  stage.style.top = "0";
+  stage.style.width = `${EMARKAZ_SYAHADAH_W_PX}px`;
+  stage.style.height = `${EMARKAZ_SYAHADAH_H_PX}px`;
+  stage.style.overflow = "hidden";
+  stage.style.backgroundColor = "#ffffff";
+  stage.style.colorScheme = "light";
+  stage.style.setProperty("forced-color-adjust", "none");
+  stage.style.setProperty("-webkit-text-size-adjust", "none");
+  stage.style.setProperty("text-size-adjust", "none");
+  stage.style.pointerEvents = "none";
+  stage.style.zIndex = "-1";
 
-  // Warm-up render sekali agar font & gambar eksternal ter-embed sempurna di browser
+  const clone = element.cloneNode(true) as HTMLElement;
+  clone.style.width = `${EMARKAZ_SYAHADAH_W_PX}px`;
+  clone.style.height = `${EMARKAZ_SYAHADAH_H_PX}px`;
+  clone.style.transform = "none";
+  clone.style.margin = "0";
+  clone.style.backgroundColor = "#ffffff";
+  clone.style.colorScheme = "light";
+  clone.style.setProperty("forced-color-adjust", "none");
+
+  // Salin isi <canvas> (QRCodeCanvas) ke <img> karena cloneNode(true) mengosongkan bitmap canvas
+  const origCanvases = Array.from(element.querySelectorAll("canvas"));
+  const cloneCanvases = Array.from(clone.querySelectorAll("canvas"));
+  cloneCanvases.forEach((cCanvas, idx) => {
+    const oCanvas = origCanvases[idx];
+    if (!oCanvas) return;
+    try {
+      const img = document.createElement("img");
+      img.src = oCanvas.toDataURL("image/png");
+      img.alt = "QR Code";
+      img.style.width = oCanvas.style.width || `${oCanvas.width}px`;
+      img.style.height = oCanvas.style.height || `${oCanvas.height}px`;
+      img.style.display = "block";
+      cCanvas.replaceWith(img);
+    } catch {
+      // fallback: biarkan canvas apa adanya
+    }
+  });
+
+  // Kunci properti color-scheme & forced-color-adjust di seluruh turunan
+  clone.querySelectorAll<HTMLElement>("*").forEach((node) => {
+    node.style.colorScheme = "light";
+    node.style.setProperty("forced-color-adjust", "none");
+  });
+
+  stage.appendChild(clone);
+  document.body.appendChild(stage);
+
   try {
-    await toPng(element, options);
-  } catch {
-    // lanjut ke capture utama
+    await waitForImages(clone);
+
+    const options = {
+      pixelRatio: 2,
+      cacheBust: true,
+      width: EMARKAZ_SYAHADAH_W_PX,
+      height: EMARKAZ_SYAHADAH_H_PX,
+      backgroundColor: "#ffffff",
+      style: {
+        transform: "none",
+        margin: "0",
+        colorScheme: "light",
+      },
+    };
+
+    // Warm-up render sekali agar font & gambar eksternal ter-embed sempurna di browser
+    try {
+      await toPng(clone, options);
+    } catch {
+      // lanjut ke capture utama
+    }
+    return await toPng(clone, options);
+  } finally {
+    stage.remove();
   }
-  return await toPng(element, options);
 }
 
 export async function downloadSyahadahAsPng(
