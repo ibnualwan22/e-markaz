@@ -34,7 +34,12 @@ export type OnlineElementOffset = {
   offsetX: number; // mm
   offsetY: number; // mm
   fontSize?: number; // pt (untuk semua elemen teks & label QR)
+  qrSize?: number; // px (khusus elemen qrCode, default 100px mengikuti ijazah-sample)
 };
+
+export const DEFAULT_ONLINE_QR_SIZE = 100;
+export const MIN_ONLINE_QR_SIZE = 48;
+export const MAX_ONLINE_QR_SIZE = 220;
 
 export type OnlineLayoutData = Record<OnlineLayoutElementKey, OnlineElementOffset>;
 
@@ -183,6 +188,7 @@ export function mergeOnlineLayout(
         offsetX: typeof row.offsetX === "number" ? row.offsetX : base[key].offsetX,
         offsetY: typeof row.offsetY === "number" ? row.offsetY : base[key].offsetY,
         ...(typeof row.fontSize === "number" ? { fontSize: row.fontSize } : {}),
+        ...(typeof row.qrSize === "number" ? { qrSize: row.qrSize } : {}),
       };
     }
   }
@@ -190,9 +196,33 @@ export function mergeOnlineLayout(
 }
 
 const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
+const ARABIC_SCRIPT_REGEX =
+  /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+export function hasArabicText(val: string | null | undefined): boolean {
+  return Boolean(val && ARABIC_SCRIPT_REGEX.test(val));
+}
 
 export function convertToArabicNumerals(val: number | string): string {
   return String(val).replace(/[0-9]/g, (d) => ARABIC_DIGITS[Number(d)] ?? d);
+}
+
+/**
+ * Format nama program untuk syahadah:
+ * - Jika mengandung huruf Arab (mis. "الكلام 1" / "المحادثة ١"), seluruh digit 0–9 dikonversi ke angka Arab-Indic (٠–٩)
+ *   dan diberi arah RTL terisolasi agar angka tidak terbalik.
+ * - Jika pure Latin (mis. "E-Kalam 1"), angka Latin dipertahankan dengan arah LTR terisolasi.
+ */
+export function formatSyahadahProgramName(
+  programArab?: string | null,
+  programIndo?: string | null,
+): { text: string; isArabic: boolean } {
+  const raw = (programArab || programIndo || "").trim();
+  if (!raw) return { text: "", isArabic: false };
+  if (hasArabicText(raw)) {
+    return { text: convertToArabicNumerals(raw), isArabic: true };
+  }
+  return { text: raw, isArabic: false };
 }
 
 export function getPredikatNilai(nilai: number | null | undefined): {

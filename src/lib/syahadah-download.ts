@@ -83,8 +83,8 @@ async function captureSyahadahPngDataUrl(element: HTMLElement): Promise<string> 
       const img = document.createElement("img");
       img.src = oCanvas.toDataURL("image/png");
       img.alt = "QR Code";
-      img.style.width = oCanvas.style.width || `${oCanvas.offsetWidth || 76}px`;
-      img.style.height = oCanvas.style.height || `${oCanvas.offsetHeight || 76}px`;
+      img.style.width = oCanvas.style.width || `${oCanvas.offsetWidth || 100}px`;
+      img.style.height = oCanvas.style.height || `${oCanvas.offsetHeight || 100}px`;
       img.style.display = "block";
       cCanvas.replaceWith(img);
     } catch {

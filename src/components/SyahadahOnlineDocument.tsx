@@ -4,11 +4,16 @@ import React from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import {
   DEFAULT_ONLINE_ELEMENT_FONT_SIZE,
+  DEFAULT_ONLINE_QR_SIZE,
   DEFAULT_SYAHADAH_META,
   EMARKAZ_SYAHADAH_H_MM,
   EMARKAZ_SYAHADAH_W_MM,
+  MAX_ONLINE_QR_SIZE,
+  MIN_ONLINE_QR_SIZE,
   convertToArabicNumerals,
+  formatSyahadahProgramName,
   getDefaultOnlineLayout,
+  hasArabicText,
   pickSyahadahMetaField,
   type OnlineLayoutData,
   type OnlineLayoutElementKey,
@@ -119,6 +124,23 @@ export default function SyahadahOnlineDocument({
     data.nama,
     fontPt("namaSantri", 32),
   );
+  const qrPx = Math.max(
+    MIN_ONLINE_QR_SIZE,
+    Math.min(MAX_ONLINE_QR_SIZE, Math.round(lo.qrCode.qrSize ?? DEFAULT_ONLINE_QR_SIZE)),
+  );
+  const qrLogoPx = Math.max(16, Math.round(qrPx * 0.32));
+  const qrBoxPx = isTurats ? Math.round(qrPx * 1.38) : qrPx;
+  const qrFrameInsetPx = Math.round(qrPx * 0.16);
+  const programDisplay = formatSyahadahProgramName(data.programArab, data.programIndo);
+  const periodeAwalDisplay = hasArabicText(data.periodeAwalArab)
+    ? convertToArabicNumerals(data.periodeAwalArab)
+    : data.periodeAwalArab;
+  const periodeAkhirDisplay = hasArabicText(data.periodeAkhirArab)
+    ? convertToArabicNumerals(data.periodeAkhirArab)
+    : data.periodeAkhirArab;
+  const tglCetakDisplay = hasArabicText(data.tglCetakArab)
+    ? convertToArabicNumerals(data.tglCetakArab)
+    : data.tglCetakArab;
 
   const ep = (
     key: OnlineLayoutElementKey,
@@ -244,7 +266,13 @@ export default function SyahadahOnlineDocument({
         >
           امسح الكود للتحقق من الأصالة
         </p>
-        <div style={{ position: "relative", width: "105px", height: "105px" }}>
+        <div
+          style={{
+            position: "relative",
+            width: `${qrBoxPx}px`,
+            height: `${qrBoxPx}px`,
+          }}
+        >
           {isTurats && (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
@@ -252,9 +280,9 @@ export default function SyahadahOnlineDocument({
               alt=""
               style={{
                 position: "absolute",
-                inset: "-12px",
-                width: "129px",
-                height: "129px",
+                inset: `-${qrFrameInsetPx}px`,
+                width: `${qrBoxPx + qrFrameInsetPx * 2}px`,
+                height: `${qrBoxPx + qrFrameInsetPx * 2}px`,
                 objectFit: "contain",
                 zIndex: 0,
                 pointerEvents: "none",
@@ -274,12 +302,12 @@ export default function SyahadahOnlineDocument({
           >
             <QRCodeCanvas
               value={qrUrl}
-              size={76}
+              size={qrPx}
               level="H"
               imageSettings={{
                 src: isTurats ? "/images/logo-turats.png" : "/images/logo.png",
-                height: 24,
-                width: 24,
+                height: qrLogoPx,
+                width: qrLogoPx,
                 excavate: true,
               }}
             />
@@ -377,8 +405,11 @@ export default function SyahadahOnlineDocument({
           })}
         >
           برنامج{" "}
-          <strong style={{ color: "#8B1A1A" }}>
-            {data.programArab || data.programIndo}
+          <strong
+            dir={programDisplay.isArabic ? "rtl" : "ltr"}
+            style={{ color: "#8B1A1A", unicodeBidi: "isolate" }}
+          >
+            {programDisplay.text}
           </strong>
         </p>
 
@@ -395,9 +426,9 @@ export default function SyahadahOnlineDocument({
           })}
         >
           <span style={{ color: "#1a0e00" }}>التي تقام خلال فترات </span>
-          <strong style={{ color: "#8B1A1A" }}>{data.periodeAwalArab}</strong>
+          <strong style={{ color: "#8B1A1A" }}>{periodeAwalDisplay}</strong>
           <span style={{ color: "#8B1A1A" }}> – </span>
-          <strong style={{ color: "#8B1A1A" }}>{data.periodeAkhirArab}</strong>
+          <strong style={{ color: "#8B1A1A" }}>{periodeAkhirDisplay}</strong>
         </p>
 
         {/* Rata-rata Nilai */}
@@ -583,7 +614,7 @@ export default function SyahadahOnlineDocument({
             whiteSpace: "nowrap",
           }}
         >
-          {data.tglCetakArab} م
+          {tglCetakDisplay} م
         </p>
       </div>
     </div>

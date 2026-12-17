@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Toast } from "@/lib/swal";
 import {
   DEFAULT_ONLINE_ELEMENT_FONT_SIZE,
+  DEFAULT_ONLINE_QR_SIZE,
   DEFAULT_SYAHADAH_META,
   EMARKAZ_SYAHADAH_H_MM,
   EMARKAZ_SYAHADAH_H_PX,
   EMARKAZ_SYAHADAH_W_MM,
   EMARKAZ_SYAHADAH_W_PX,
+  MAX_ONLINE_QR_SIZE,
+  MIN_ONLINE_QR_SIZE,
   ONLINE_ELEMENT_LABELS,
   ONLINE_LAYOUT_ELEMENT_KEYS,
   ONLINE_TEXT_LAYOUT_ELEMENT_KEYS,
@@ -831,6 +834,76 @@ export default function AdminSyahadahPage() {
                         title={`Reset ke default (${defaultPt}pt)`}
                       >
                         Default ({defaultPt}pt)
+                      </button>
+                    )}
+                </div>
+              );
+            })()}
+            {selectedEl === "qrCode" && (() => {
+              const currentQr = selectedOffset.qrSize ?? DEFAULT_ONLINE_QR_SIZE;
+              const updateQrSize = (nextPx: number) =>
+                setLayout((prev) => ({
+                  ...prev,
+                  qrCode: {
+                    ...prev.qrCode,
+                    qrSize: Math.max(
+                      MIN_ONLINE_QR_SIZE,
+                      Math.min(MAX_ONLINE_QR_SIZE, Math.round(nextPx)),
+                    ),
+                  },
+                }));
+              return (
+                <div className="flex items-center gap-1.5">
+                  <span>Ukuran QR (px):</span>
+                  <button
+                    type="button"
+                    onClick={() => updateQrSize(currentQr - 10)}
+                    className="rounded bg-gray-800 px-2 py-1 font-bold text-white hover:bg-gray-700"
+                  >
+                    -10
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateQrSize(currentQr - 2)}
+                    className="rounded bg-gray-800 px-2 py-1 font-bold text-white hover:bg-gray-700"
+                  >
+                    -2
+                  </button>
+                  <input
+                    type="number"
+                    min={MIN_ONLINE_QR_SIZE}
+                    max={MAX_ONLINE_QR_SIZE}
+                    step="2"
+                    value={currentQr}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (!Number.isNaN(v) && v > 0) updateQrSize(v);
+                    }}
+                    className="w-16 rounded bg-black/40 border border-gray-700 px-2 py-1 text-center text-white font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateQrSize(currentQr + 2)}
+                    className="rounded bg-gray-800 px-2 py-1 font-bold text-white hover:bg-gray-700"
+                  >
+                    +2
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateQrSize(currentQr + 10)}
+                    className="rounded bg-gray-800 px-2 py-1 font-bold text-white hover:bg-gray-700"
+                  >
+                    +10
+                  </button>
+                  {selectedOffset.qrSize !== undefined &&
+                    selectedOffset.qrSize !== DEFAULT_ONLINE_QR_SIZE && (
+                      <button
+                        type="button"
+                        onClick={() => updateQrSize(DEFAULT_ONLINE_QR_SIZE)}
+                        className="rounded bg-amber-500/20 px-2 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/30"
+                        title={`Reset ke default (${DEFAULT_ONLINE_QR_SIZE}px)`}
+                      >
+                        Default ({DEFAULT_ONLINE_QR_SIZE}px)
                       </button>
                     )}
                 </div>
