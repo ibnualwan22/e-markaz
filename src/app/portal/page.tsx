@@ -268,7 +268,9 @@ export default async function PortalDashboard() {
         isPrivate,
         jumlahHadir,
         minPertemuan,
-        angketAktif: isPrivate ? jumlahHadir >= minPertemuan : Boolean(p.periode?.angketAktif),
+        angketAktif: isPrivate
+          ? jumlahHadir >= minPertemuan
+          : Boolean(p.periode?.angketAktif || p.periode?.syahadahAktif),
         wajibAngket: progTpl?.wajibAngket ?? globalTpl?.wajibAngket ?? true,
         sudahIsiAngket: Boolean(p.angketRespon),
         docData: {
@@ -305,6 +307,9 @@ export default async function PortalDashboard() {
     periodeNama: p.program.isPrivate
       ? `Program Private (${p.program.durasiHari || 30} hari)`
       : p.periode?.nama || "-",
+    isPrivate: Boolean(p.program.isPrivate),
+    periodeAktif: Boolean(p.periode?.statusAktif),
+    isCurrent: p.id === santriData.pendaftaranId,
     status: p.status,
     isDaftarUlang: p.isDaftarUlang,
     kelasNama: p.kelas?.nama || null,

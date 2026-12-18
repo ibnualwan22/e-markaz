@@ -63,6 +63,9 @@ export type PortalRiwayatItem = {
   id: string;
   programNama: string;
   periodeNama: string;
+  isPrivate: boolean;
+  periodeAktif: boolean;
+  isCurrent: boolean;
   status: string;
   isDaftarUlang: boolean;
   kelasNama: string | null;
@@ -130,6 +133,29 @@ export default function PortalActionHub({
       ? { ...it, sudahIsiAngket: true }
       : it,
   );
+  const syahadahById = new Map(
+    syahadahItems.map((item) => [item.pendaftaranId, item]),
+  );
+
+  const getSyahadahAccess = (item: PortalSyahadahItem) => {
+    const memenuhiPertemuan =
+      !item.isPrivate || item.jumlahHadir >= item.minPertemuan;
+    const syaratAngketTerpenuhi =
+      !item.wajibAngket || item.sudahIsiAngket || pertanyaanList.length === 0;
+    const bisaIsiAngket =
+      memenuhiPertemuan &&
+      item.angketAktif &&
+      !item.sudahIsiAngket &&
+      pertanyaanList.length > 0;
+    const bisaBukaSyahadah =
+      memenuhiPertemuan &&
+      (item.sudahIsiAngket || (item.angketAktif && syaratAngketTerpenuhi));
+    return { memenuhiPertemuan, bisaIsiAngket, bisaBukaSyahadah };
+  };
+
+  const readySyahadahCount = syahadahItems.filter(
+    (item) => getSyahadahAccess(item).bisaBukaSyahadah,
+  ).length;
 
   // --- State Modal Daftar Ulang ---
   const [showDaftarUlang, setShowDaftarUlang] = useState(false);
@@ -621,21 +647,8 @@ export default function PortalActionHub({
         ) : (
           <div className="space-y-3">
             {syahadahItems.map((item) => {
-              const memenuhiPertemuan =
-                !item.isPrivate || item.jumlahHadir >= item.minPertemuan;
-              const syaratAngketTerpenuhi =
-                !item.wajibAngket ||
-                item.sudahIsiAngket ||
-                pertanyaanList.length === 0;
-              const bisaIsiAngket =
-                memenuhiPertemuan &&
-                item.angketAktif &&
-                !item.sudahIsiAngket &&
-                pertanyaanList.length > 0;
-              // Syahadah otomatis terbuka jika syarat pertemuan terpenuhi & (angket dibuka atau sudah isi angket) & syarat angket terpenuhi
-              const bisaBukaSyahadah =
-                memenuhiPertemuan &&
-                (item.sudahIsiAngket || (item.angketAktif && syaratAngketTerpenuhi));
+              const { memenuhiPertemuan, bisaIsiAngket, bisaBukaSyahadah } =
+                getSyahadahAccess(item);
 
               return (
                 <div
@@ -744,19 +757,26 @@ export default function PortalActionHub({
         )}
       </div>
 
-      {/* 3. RIWAYAT PROGRAM & PERIODE (MULTI-PERIODE) */}
+      {/* 3. RIWAYAT PROGRAM, PERIODE & ARSIP SYAHADAH (MULTI-PERIODE) */}
       {riwayatItems.length > 0 && (
         <div className="no-print card p-6 space-y-4">
-          <div className="flex items-center gap-2.5 border-b border-border pb-3">
-            <FaHistory className="text-primary text-lg" />
-            <div>
-              <h3 className="text-base font-bold text-white">
-                Riwayat Program &amp; Kelas Anda
-              </h3>
-              <p className="text-xs text-gray-400">
-                Rekam jejak seluruh periode, pembagian kelas, dan hasil evaluasi yang Anda ikuti di E-Markaz.
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-3">
+            <div className="flex items-center gap-2.5">
+              <FaHistory className="text-primary text-lg shrink-0" />
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  Riwayat Program, Kelas &amp; Arsip Syahadah
+                </h3>
+                <p className="text-xs text-gray-400">
+                  Rekam jejak seluruh periode beserta syahadah dari periode sebelumnya yang tetap siap diunduh kapan saja.
+                </p>
+              </div>
             </div>
+            {readySyahadahCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                <FaCertificate /> {readySyahadahCount} Syahadah Siap Diunduh
+              </span>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -766,58 +786,139 @@ export default function PortalActionHub({
                 : r.nilaiAkumulatif !== null
                   ? `${Math.round(r.nilaiAkumulatif)} (${getPredikatNilai(r.nilaiAkumulatif).indo})`
                   : null;
+              const syahadahItem = syahadahById.get(r.id) ?? null;
+              const syahadahAccess = syahadahItem
+                ? getSyahadahAccess(syahadahItem)
+                : null;
+
               return (
                 <div
                   key={r.id}
-                  className="rounded-xl border border-border bg-black/20 p-4 space-y-2"
+                  className="rounded-xl border border-border bg-black/20 p-4 flex flex-col justify-between gap-3"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-white text-sm">
-                        {r.programNama}
-                      </p>
-                      <p className="text-xs text-blue-400">{r.periodeNama}</p>
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-white text-sm">
+                          {r.programNama}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          <p className="text-xs text-blue-400">{r.periodeNama}</p>
+                          {!r.isPrivate && (
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                                r.periodeAktif
+                                  ? "bg-blue-500/15 text-blue-300 border border-blue-500/30"
+                                  : "bg-gray-800 text-gray-400"
+                              }`}
+                            >
+                              {r.periodeAktif ? "Periode Aktif" : "Periode Sebelumnya"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${r.status === "DITERIMA"
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : r.status === "MENUNGGU"
+                            ? "bg-amber-500/20 text-amber-300"
+                            : "bg-red-500/20 text-red-300"
+                          }`}
+                      >
+                        {r.status}
+                      </span>
                     </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === "DITERIMA"
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : r.status === "MENUNGGU"
-                          ? "bg-amber-500/20 text-amber-300"
-                          : "bg-red-500/20 text-red-300"
-                        }`}
-                    >
-                      {r.status}
-                    </span>
+
+                    {r.kelasNama && (
+                      <div className="text-xs text-gray-300 space-y-1 pt-1.5 border-t border-border/60">
+                        <p className="flex items-center gap-1.5">
+                          <FaChalkboardTeacher className="text-primary shrink-0" />
+                          <span>
+                            Kelas: <strong className="text-white">{r.kelasNama}</strong>
+                            {r.pengajarNama ? ` · ${r.pengajarNama}` : ""}
+                          </span>
+                        </p>
+                        {r.jadwalKelas && (
+                          <p className="text-gray-400">Jadwal: {r.jadwalKelas}</p>
+                        )}
+                        {r.zoomUrl && (r.periodeAktif || r.isCurrent) && (
+                          <a
+                            href={r.zoomUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-sky-400 hover:underline font-semibold"
+                          >
+                            <FaVideo /> Masuk Zoom Kelas ↗
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {predikat && (
+                      <div className="text-xs pt-1.5 border-t border-border/60 text-emerald-300">
+                        Hasil Evaluasi: <strong>{predikat}</strong>
+                      </div>
+                    )}
                   </div>
 
-                  {r.kelasNama && (
-                    <div className="text-xs text-gray-300 space-y-1 pt-1 border-t border-border/60">
-                      <p className="flex items-center gap-1.5">
-                        <FaChalkboardTeacher className="text-primary" />
-                        <span>
-                          Kelas: <strong className="text-white">{r.kelasNama}</strong>
-                          {r.pengajarNama ? ` · ${r.pengajarNama}` : ""}
-                        </span>
-                      </p>
-                      {r.jadwalKelas && (
-                        <p className="text-gray-400">Jadwal: {r.jadwalKelas}</p>
+                  {/* Akses Syahadah per Periode di Riwayat */}
+                  {syahadahItem && syahadahAccess && (
+                    <div className="pt-2.5 border-t border-border/70 space-y-2">
+                      {syahadahAccess.bisaBukaSyahadah ? (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-emerald-400 inline-flex items-center gap-1">
+                              <FaCertificate /> Syahadah Siap Diunduh
+                            </span>
+                            {syahadahItem.sudahIsiAngket && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
+                                ✓ Angket Terisi
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewSyahadah(syahadahItem)}
+                              className="btn btn-primary text-xs font-bold py-1.5 px-3 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5"
+                            >
+                              <FaDownload /> Download Syahadah
+                            </button>
+                            <a
+                              href={`/verifikasi/${syahadahItem.pendaftaranId}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn btn-secondary text-xs font-bold py-1.5 px-3 inline-flex items-center justify-center gap-1.5"
+                            >
+                              <FaExternalLinkAlt size={10} /> Verifikasi QR
+                            </a>
+                          </div>
+                        </>
+                      ) : syahadahAccess.bisaIsiAngket ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-amber-300 inline-flex items-center gap-1">
+                            <FaLock /> Isi angket untuk membuka syahadah
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setJawaban({});
+                              setAngketTarget(syahadahItem);
+                            }}
+                            className="btn bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold py-1.5 px-3 inline-flex items-center gap-1.5"
+                          >
+                            <FaClipboardCheck /> Isi Angket
+                          </button>
+                        </div>
+                      ) : !syahadahAccess.memenuhiPertemuan ? (
+                        <p className="text-[11px] text-sky-300 inline-flex items-center gap-1.5">
+                          <FaLock /> Pertemuan {syahadahItem.jumlahHadir}/{syahadahItem.minPertemuan} untuk membuka syahadah
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-gray-400 inline-flex items-center gap-1.5">
+                          <FaClock /> Syahadah menunggu angket periode dibuka
+                        </p>
                       )}
-                      {r.zoomUrl && (
-                        <a
-                          href={r.zoomUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-sky-400 hover:underline font-semibold"
-                        >
-                          <FaVideo /> Masuk Zoom Kelas ↗
-                        </a>
-                      )}
-                    </div>
-                  )}
-
-                  {predikat && (
-                    <div className="text-xs pt-1 border-t border-border/60 text-emerald-300">
-                      Hasil Evaluasi: <strong>{predikat}</strong>
                     </div>
                   )}
                 </div>
