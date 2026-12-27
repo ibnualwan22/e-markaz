@@ -23,6 +23,14 @@ import {
   downloadSyahadahAsPng,
 } from "@/lib/syahadah-download";
 import {
+  ADMIN_ONLINE_WA_DISPLAY,
+  PAYMENT_BANK_ACCOUNT,
+  PAYMENT_BANK_HOLDER,
+  PAYMENT_BANK_NAME,
+  buildAdminKonfirmasiWaUrl,
+} from "@/lib/admin-wa";
+import PortalPaymentCard from "@/components/PortalPaymentCard";
+import {
   FaRedo,
   FaCertificate,
   FaLock,
@@ -39,7 +47,6 @@ import {
   FaHistory,
   FaChalkboardTeacher,
   FaVideo,
-  FaWhatsapp,
 } from "react-icons/fa";
 
 export type PortalSyahadahItem = {
@@ -98,6 +105,7 @@ export type PortalPendingDaftarUlang = {
 
 export default function PortalActionHub({
   santriNama,
+  santriUsername,
   durationInfo,
   availablePeriodes,
   hasAnyOpenPendaftaran,
@@ -108,6 +116,7 @@ export default function PortalActionHub({
   pertanyaanList,
 }: {
   santriNama: string;
+  santriUsername?: string | null;
   durationInfo: SantriDurationInfo;
   availablePeriodes: { id: string; nama: string }[];
   hasAnyOpenPendaftaran: boolean;
@@ -325,21 +334,34 @@ export default function PortalActionHub({
       setDuBuktiUrl("");
       const totalBiaya = json.data?.totalBiaya ?? selectedDuProgram?.harga ?? 0;
       const kodeUnik = json.data?.kodeUnik ?? 0;
-      const waText = encodeURIComponent(
-        `Assalamu'alaikum Admin E-Markaz, saya ${santriNama} telah mengajukan daftar ulang program ${selectedDuProgram?.nama || ""} sebesar Rp ${Number(totalBiaya).toLocaleString("id-ID")} (kode unik ${kodeUnik}). Mohon verifikasinya.`,
-      );
+      const programNamaFinal =
+        json.data?.program?.nama || selectedDuProgram?.nama || "-";
+      const periodeNamaFinal = json.data?.program?.isPrivate
+        ? `Program Private (${json.data?.program?.durasiHari || 30} hari)`
+        : json.data?.periode?.nama || "-";
+      const waUrl = buildAdminKonfirmasiWaUrl({
+        namaLengkap: santriNama,
+        programNama: programNamaFinal,
+        periodeNama: periodeNamaFinal,
+        totalBiaya: Number(totalBiaya),
+        kodeUnik: Number(kodeUnik),
+        username: santriUsername,
+        isDaftarUlang: true,
+        sudahUploadBukti: true,
+      });
       await Alert.fire({
         icon: "success",
         title: "Daftar Ulang Terkirim!",
         html: `
           <div class="text-left text-sm space-y-3 mt-3">
-            <p>Bukti transfer Anda telah diterima dan sedang menunggu verifikasi admin.</p>
+            <p>Bukti transfer daftar ulang program <b class="text-blue-400">${programNamaFinal}</b> telah diterima dan sedang menunggu verifikasi admin.</p>
             <div class="bg-black/40 rounded-lg p-3 space-y-1">
-              <p>Bank BRI: <b class="text-white">0555-0100-1126-567</b> (a.n. Markaz Arabiyah)</p>
+              <p>${PAYMENT_BANK_NAME}: <b class="text-white">${PAYMENT_BANK_ACCOUNT}</b> (a.n. ${PAYMENT_BANK_HOLDER})</p>
               <p>Total Transfer: <b class="text-blue-400 text-base">Rp ${Number(totalBiaya).toLocaleString("id-ID")}</b> <span class="text-xs text-gray-400">(kode unik ${kodeUnik})</span></p>
+              <p>Admin Online: <b class="text-white">${ADMIN_ONLINE_WA_DISPLAY}</b></p>
             </div>
-            <a href="https://wa.me/628980837788?text=${waText}" target="_blank" rel="noopener noreferrer" class="block w-full text-center py-2 px-4 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold">
-              Konfirmasi via WhatsApp Admin
+            <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="block w-full text-center py-2 px-4 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold">
+              Konfirmasi ke Admin Online (${ADMIN_ONLINE_WA_DISPLAY})
             </a>
           </div>
         `,
@@ -579,44 +601,18 @@ export default function PortalActionHub({
         </div>
 
         {pendingDaftarUlang && (
-          <div className="mt-4 pt-4 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm bg-black/25 rounded-lg p-4">
-            <div className="space-y-1">
-              <p className="text-yellow-400 font-semibold">
-                Pengajuan Daftar Ulang Sedang Menunggu Verifikasi Admin
-              </p>
-              <p className="text-gray-300">
-                Program:{" "}
-                <strong className="text-white">
-                  {pendingDaftarUlang.programNama}
-                </strong>{" "}
-                · {pendingDaftarUlang.periodeNama}
-              </p>
-              <p className="text-xs text-gray-400">
-                Transfer ke BRI 0555-0100-1126-567 a.n. Markaz Arabiyah sebesar{" "}
-                <strong className="text-white">
-                  Rp {pendingDaftarUlang.totalBiaya.toLocaleString("id-ID")}
-                </strong>{" "}
-                (kode unik {pendingDaftarUlang.kodeUnik})
-              </p>
-              {pendingDaftarUlang.buktiTransferUrl && (
-                <a
-                  href={pendingDaftarUlang.buktiTransferUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-blue-400 hover:underline inline-block"
-                >
-                  Lihat Bukti Transfer Anda ↗
-                </a>
-              )}
-            </div>
-            <a
-              href={`https://wa.me/628980837788?text=${encodeURIComponent(`Assalamu'alaikum Admin E-Markaz, saya ${santriNama} sudah transfer daftar ulang program ${pendingDaftarUlang.programNama} sebesar Rp ${pendingDaftarUlang.totalBiaya.toLocaleString("id-ID")} (kode unik ${pendingDaftarUlang.kodeUnik}). Mohon verifikasinya.`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
-            >
-              <FaWhatsapp /> Konfirmasi via WA
-            </a>
+          <div className="mt-4 pt-4 border-t border-border">
+            <PortalPaymentCard
+              pendaftaranId={pendingDaftarUlang.id}
+              namaLengkap={santriNama}
+              username={santriUsername}
+              programNama={pendingDaftarUlang.programNama}
+              periodeNama={pendingDaftarUlang.periodeNama}
+              totalBiaya={pendingDaftarUlang.totalBiaya}
+              kodeUnik={pendingDaftarUlang.kodeUnik}
+              buktiTransferUrl={pendingDaftarUlang.buktiTransferUrl}
+              isDaftarUlang={true}
+            />
           </div>
         )}
       </div>

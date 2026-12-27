@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import {
+  ADMIN_ONLINE_WA_DISPLAY,
+  buildAdminTanyaWaUrl,
+} from "@/lib/admin-wa";
+import {
   FaGraduationCap,
   FaClipboardList,
   FaMoneyBillWave,
@@ -269,12 +273,12 @@ export default async function Home() {
             <p className="mt-4 text-sm text-gray-500">
               Ada pertanyaan?{" "}
               <a
-                href="https://wa.me/628980837788?text=Assalamu'alaikum, saya ingin bertanya tentang pendaftaran E-Markaz."
+                href={buildAdminTanyaWaUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-semibold text-primary hover:text-white"
               >
-                <FaWhatsapp /> Chat admin via WhatsApp
+                <FaWhatsapp /> Chat Admin Online ({ADMIN_ONLINE_WA_DISPLAY})
               </a>
             </p>
           </div>
@@ -304,7 +308,8 @@ export default async function Home() {
             <p className="mt-3 text-sm leading-relaxed text-gray-400">
               Transfer ke Bank BRI 0555-0100-1126-567 a.n. Markaz Arabiyah. Transferlah persis
               sampai 3 digit terakhir sesuai total tagihan Anda (ada kode unik di dalamnya) agar
-              validasi berjalan cepat, lalu konfirmasi ke WhatsApp admin di 0898-0837-788.
+              validasi berjalan cepat, lalu unggah bukti transfer dan konfirmasi ke WhatsApp Admin
+              Online di {ADMIN_ONLINE_WA_DISPLAY}.
             </p>
           </details>
           <details className="card group">
@@ -345,8 +350,8 @@ export default async function Home() {
               <span className="ml-4 text-xl text-primary transition-transform duration-200 group-open:rotate-45">+</span>
             </summary>
             <p className="mt-3 text-sm leading-relaxed text-gray-400">
-              Hubungi admin via WhatsApp di 0898-0837-788, admin akan membantu memulihkan akun
-              Anda.
+              Hubungi Admin Online via WhatsApp di {ADMIN_ONLINE_WA_DISPLAY}, admin akan membantu
+              memulihkan akun Anda.
             </p>
           </details>
         </div>
@@ -356,8 +361,8 @@ export default async function Home() {
       <footer className="mx-auto max-w-6xl px-6 py-10 text-center">
         <p className="font-semibold text-white">E-Markaz &middot; Program Online Markaz Arabiyah</p>
         <p className="mt-2 text-sm text-gray-500">
-          Pembayaran: Bank BRI 0555-0100-1126-567 a.n. Markaz Arabiyah &middot; Konfirmasi: WA
-          0898-0837-788
+          Pembayaran: Bank BRI 0555-0100-1126-567 a.n. Markaz Arabiyah &middot; Konfirmasi Admin
+          Online: WA {ADMIN_ONLINE_WA_DISPLAY}
         </p>
       </footer>
     </main>

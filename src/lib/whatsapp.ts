@@ -1,3 +1,11 @@
+import {
+  ADMIN_ONLINE_WA_DISPLAY,
+  PAYMENT_BANK_ACCOUNT,
+  PAYMENT_BANK_HOLDER,
+  PAYMENT_BANK_NAME,
+  buildAdminKonfirmasiWaUrl,
+} from "@/lib/admin-wa";
+
 const WA_API_URL = process.env.WA_GATEWAY_URL || "";
 const WA_API_KEY = process.env.WA_API_KEY || "";
 const WA_SESSION_ID = process.env.WA_SESSION_ID || "2";
@@ -39,8 +47,11 @@ export async function sendWa(to: string, message: string): Promise<{ success: bo
       return { success: true };
     }
     return { success: false, detail: data.message || data.error || `HTTP ${res.status}` };
-  } catch (error: any) {
-    return { success: false, detail: error.message || "Network error" };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      detail: error instanceof Error ? error.message : "Network error",
+    };
   }
 }
 
@@ -53,6 +64,16 @@ export function formatPesanPendaftaran(
   username: string
 ): string {
   const totalFormatted = totalBiaya.toLocaleString("id-ID");
+  const konfirmasiUrl = buildAdminKonfirmasiWaUrl({
+    namaLengkap: nama,
+    programNama,
+    periodeNama,
+    totalBiaya,
+    kodeUnik,
+    username,
+    isDaftarUlang: false,
+    sudahUploadBukti: false,
+  });
   const lines = [
     "Assalamu'alaikum warahmatullahi wabarakatuh,",
     "",
@@ -67,18 +88,19 @@ export function formatPesanPendaftaran(
     "",
     "*Rincian Biaya:*",
     "Total yang harus dibayarkan: Rp " + totalFormatted,
-    "(termasuk kode unik Rp " + kodeUnik + ")",
+    "(termasuk kode unik 3 digit: " + kodeUnik + ")",
     "",
-    "Silakan transfer ke rekening berikut:",
-    "Bank BRI: 0555-0100-1126-567",
-    "a.n. Markaz Arabiyah",
+    "Silakan transfer TEPAT sesuai nominal di atas ke rekening berikut:",
+    `${PAYMENT_BANK_NAME}: ${PAYMENT_BANK_ACCOUNT}`,
+    `a.n. ${PAYMENT_BANK_HOLDER}`,
     "",
-    "Setelah melakukan pembayaran, mohon konfirmasi ke admin: https://wa.me/628980837788",
+    "Setelah transfer, silakan unggah bukti transfer pada Tahap 2 pendaftaran atau melalui login Portal Santri, lalu konfirmasi ke Admin Online (" + ADMIN_ONLINE_WA_DISPLAY + "):",
+    konfirmasiUrl,
     "",
     "Simpan username dan password Anda baik-baik untuk login di portal santri.",
     "",
     "Wassalamu'alaikum warahmatullahi wabarakatuh.",
-    "Admin E-Markaz"
+    "Admin Online E-Markaz"
   ];
   return lines.join("\n");
 }

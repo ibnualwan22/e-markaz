@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { normalizeNoWa, sendWa, formatPesanPendaftaran } from "@/lib/whatsapp";
+import { createBuktiUploadToken } from "@/lib/upload-token";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
@@ -26,16 +27,22 @@ export async function POST(req: NextRequest) {
       buktiTransferUrl,
     } = body;
 
-    // Validasi basic
-    if (!namaLengkap || !programId || !username || !password) {
-      return NextResponse.json({ error: "Data wajib belum lengkap (nama, program, username, password)" }, { status: 400 });
+    const cleanUsername = typeof username === "string" ? username.trim() : "";
+    const cleanNama = typeof namaLengkap === "string" ? namaLengkap.trim() : "";
+
+    // Validasi basic Tahap 1 (akun + data diri)
+    if (!cleanNama || !programId || !cleanUsername || !password) {
+      return NextResponse.json(
+        { error: "Data wajib belum lengkap (nama, program, username, password)" },
+        { status: 400 },
+      );
     }
 
-    if (!buktiTransferUrl || typeof buktiTransferUrl !== "string" || !buktiTransferUrl.trim()) {
-      return NextResponse.json({ error: "Bukti transfer wajib diunggah sebelum mengirim pendaftaran" }, { status: 400 });
+    if (cleanUsername.length < 4) {
+      return NextResponse.json({ error: "Username minimal 4 karakter" }, { status: 400 });
     }
 
-    if (password.length < 6) {
+    if (typeof password !== "string" || password.length < 6) {
       return NextResponse.json({ error: "Password minimal 6 karakter" }, { status: 400 });
     }
 
@@ -44,24 +51,30 @@ export async function POST(req: NextRequest) {
 
     // Cek username unik (di Pendaftaran dan User)
     const existingPendaftaran = await prisma.pendaftaran.findUnique({
-      where: { username }
+      where: { username: cleanUsername },
     });
     if (existingPendaftaran) {
-      return NextResponse.json({ error: "Username sudah digunakan, silakan pilih username lain" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Username sudah digunakan, silakan pilih username lain" },
+        { status: 400 },
+      );
     }
     const existingUser = await prisma.user.findUnique({
-      where: { username }
+      where: { username: cleanUsername },
     });
     if (existingUser) {
-      return NextResponse.json({ error: "Username sudah digunakan, silakan pilih username lain" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Username sudah digunakan, silakan pilih username lain" },
+        { status: 400 },
+      );
     }
 
     // Ambil harga dan nama program + periode (khusus program reguler)
     const program = await prisma.program.findUnique({
-      where: { id: programId }
+      where: { id: programId },
     });
-    if (!program) {
-      return NextResponse.json({ error: "Program tidak ditemukan" }, { status: 404 });
+    if (!program || !program.statusAktif) {
+      return NextResponse.json({ error: "Program tidak ditemukan atau tidak aktif" }, { status: 404 });
     }
 
     let finalPeriodeId: string | null = null;
@@ -71,10 +84,13 @@ export async function POST(req: NextRequest) {
 
     if (!program.isPrivate) {
       if (!periodeId) {
-        return NextResponse.json({ error: "Periode pendaftaran wajib dipilih untuk program reguler" }, { status: 400 });
+        return NextResponse.json(
+          { error: "Periode pendaftaran wajib dipilih untuk program reguler" },
+          { status: 400 },
+        );
       }
       const periode = await prisma.periode.findUnique({
-        where: { id: periodeId }
+        where: { id: periodeId },
       });
       if (!periode) {
         return NextResponse.json({ error: "Periode tidak ditemukan" }, { status: 404 });
@@ -90,26 +106,31 @@ export async function POST(req: NextRequest) {
     const kodeUnik = Math.floor(100 + Math.random() * 900);
     const totalBiaya = program.harga + kodeUnik;
 
+    const cleanBuktiUrl =
+      typeof buktiTransferUrl === "string" && buktiTransferUrl.trim()
+        ? buktiTransferUrl.trim()
+        : null;
+
     // Pastikan role Santri ada
-    let santriRole = await prisma.role.findUnique({ where: { name: 'Santri' } });
+    let santriRole = await prisma.role.findUnique({ where: { name: "Santri" } });
     if (!santriRole) {
-      santriRole = await prisma.role.create({ data: { name: 'Santri' } });
+      santriRole = await prisma.role.create({ data: { name: "Santri" } });
     }
 
-    // Transaksi: buat User + Pendaftaran (terhubung ke userId) + Santri (nonaktif, menunggu ACC)
+    // Transaksi: buat User + Pendaftaran (status MENUNGGU, buktiTransferUrl opsional untuk Tahap 2) + Santri (nonaktif)
     const result = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
-          username,
-          namaLengkap,
+          username: cleanUsername,
+          namaLengkap: cleanNama,
           password: passwordHash,
-          roleId: santriRole!.id
-        }
+          roleId: santriRole!.id,
+        },
       });
 
       const pendaftaran = await tx.pendaftaran.create({
         data: {
-          namaLengkap,
+          namaLengkap: cleanNama,
           jenisKelamin,
           tempatLahir,
           tanggalLahir: new Date(tanggalLahir),
@@ -124,12 +145,30 @@ export async function POST(req: NextRequest) {
           status: "MENUNGGU",
           kodeUnik,
           totalBiaya,
-          username,
+          username: cleanUsername,
           passwordHash,
-          buktiTransferUrl: buktiTransferUrl.trim(),
+          buktiTransferUrl: cleanBuktiUrl,
           isDaftarUlang: false,
           userId: user.id,
-        }
+        },
+        include: {
+          program: {
+            select: {
+              id: true,
+              nama: true,
+              harga: true,
+              isPrivate: true,
+              durasiHari: true,
+              durasiBulan: true,
+            },
+          },
+          periode: {
+            select: {
+              id: true,
+              nama: true,
+            },
+          },
+        },
       });
 
       const santri = await tx.santri.create({
@@ -137,21 +176,23 @@ export async function POST(req: NextRequest) {
           userId: user.id,
           pendaftaranId: pendaftaran.id,
           isActive: false, // Nonaktif sampai admin ACC
-        }
+        },
       });
 
       return { pendaftaran, user, santri };
     });
 
+    const uploadToken = createBuktiUploadToken(result.pendaftaran.id, result.user.id);
+
     // Kirim WA otomatis (jangan gagalkan pendaftaran jika WA gagal)
     try {
       const pesan = formatPesanPendaftaran(
-        namaLengkap,
+        cleanNama,
         program.nama,
         periodeNama,
         totalBiaya,
         kodeUnik,
-        username
+        cleanUsername,
       );
       await sendWa(noWaNormalized, pesan);
     } catch (waError) {
@@ -161,14 +202,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       data: result.pendaftaran,
-      message: "Pendaftaran berhasil. Silakan login untuk melihat info pembayaran."
+      periodeNama,
+      uploadToken,
+      message:
+        "Akun dan data diri berhasil disimpan. Silakan lanjutkan ke tahap pembayaran dan upload bukti transfer.",
     });
-
   } catch (error: unknown) {
     console.error("Error pendaftaran: ", error);
     if ((error as { code?: string })?.code === "P2002") {
-      return NextResponse.json({ error: "Username sudah digunakan, silakan pilih username lain" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Username sudah digunakan, silakan pilih username lain" },
+        { status: 400 },
+      );
     }
-    return NextResponse.json({ error: "Terjadi kesalahan sistem saat mendaftar" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Terjadi kesalahan sistem saat mendaftar" },
+      { status: 500 },
+    );
   }
 }

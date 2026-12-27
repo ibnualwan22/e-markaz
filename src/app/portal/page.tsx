@@ -23,6 +23,11 @@ import PortalActionHub, {
   type PortalRiwayatItem,
   type PortalSyahadahItem,
 } from "@/components/PortalActionHub";
+import PortalPaymentCard from "@/components/PortalPaymentCard";
+import {
+  ADMIN_ONLINE_WA_DISPLAY,
+  buildAdminTanyaWaUrl,
+} from "@/lib/admin-wa";
 
 export const dynamic = "force-dynamic";
 
@@ -88,12 +93,14 @@ export default async function PortalDashboard() {
           segera diaktifkan.
         </p>
         <a
-          href={`https://wa.me/628980837788?text=${encodeURIComponent("Assalamu'alaikum, akun portal santri saya belum menampilkan data pendaftaran. Mohon dibantu.")}`}
+          href={buildAdminTanyaWaUrl(
+            "Assalamu'alaikum Admin Online E-Markaz, akun portal santri saya belum menampilkan data pendaftaran. Mohon dibantu.",
+          )}
           target="_blank"
           rel="noopener noreferrer"
           className="btn btn-primary inline-flex items-center gap-2"
         >
-          <FaWhatsapp /> Hubungi Admin via WhatsApp
+          <FaWhatsapp /> Hubungi Admin Online ({ADMIN_ONLINE_WA_DISPLAY})
         </a>
         <p className="mt-4 text-sm text-gray-500">
           <Link href="/" className="text-primary hover:text-white">
@@ -342,43 +349,27 @@ export default async function PortalDashboard() {
       </p>
 
       {santriData.pendaftaran.status === "MENUNGGU" && (
-        <div className="no-print card border-yellow-500/30 bg-gradient-to-br from-yellow-900/20 to-orange-900/10 p-6 mb-6">
-          <h3 className="font-semibold text-lg text-yellow-400 mb-3">
-            Menunggu Verifikasi Pembayaran
-          </h3>
-          <p className="text-gray-300 mb-2">
-            Total biaya pendaftaran:{" "}
-            <span className="text-2xl font-bold text-white">
-              Rp {santriData.pendaftaran.totalBiaya.toLocaleString("id-ID")}
-            </span>{" "}
-            <span className="text-xs text-gray-400">
-              (kode unik Rp {santriData.pendaftaran.kodeUnik})
-            </span>
-          </p>
-          <div className="bg-black/30 rounded-lg p-4 mb-4">
-            <p className="text-sm text-gray-400">Transfer ke:</p>
-            <p className="font-semibold text-white">
-              Bank BRI: 0555-0100-1126-567
-            </p>
-            <p className="text-sm text-gray-400">a.n. Markaz Arabiyah</p>
-            <p className="text-xs text-gray-400 mt-2">
-              Setelah transfer, konfirmasi manual ke WhatsApp Admin agar akun segera diaktifkan.
-            </p>
-          </div>
-          <a
-            href={`https://wa.me/628980837788?text=${encodeURIComponent(`Assalamu'alaikum, saya ${santriData.pendaftaran.namaLengkap} sudah melakukan pembayaran pendaftaran sebesar Rp ${santriData.pendaftaran.totalBiaya.toLocaleString("id-ID")} untuk program ${santriData.pendaftaran.program.nama}. Mohon konfirmasi.`)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-primary inline-flex items-center gap-2"
-          >
-            <FaWhatsapp /> Konfirmasi via WhatsApp
-          </a>
-        </div>
+        <PortalPaymentCard
+          pendaftaranId={santriData.pendaftaran.id}
+          namaLengkap={santriData.pendaftaran.namaLengkap}
+          username={session?.user?.name || santriData.pendaftaran.username}
+          programNama={santriData.pendaftaran.program.nama}
+          periodeNama={
+            santriData.pendaftaran.program.isPrivate
+              ? `Program Private (${santriData.pendaftaran.program.durasiHari || 30} hari)`
+              : santriData.pendaftaran.periode?.nama || "-"
+          }
+          totalBiaya={santriData.pendaftaran.totalBiaya}
+          kodeUnik={santriData.pendaftaran.kodeUnik}
+          buktiTransferUrl={santriData.pendaftaran.buktiTransferUrl}
+          isDaftarUlang={santriData.pendaftaran.isDaftarUlang}
+        />
       )}
 
       {/* Hub Utama: Status Durasi + Lanjut Periode + Syahadah & Angket + Riwayat */}
       <PortalActionHub
         santriNama={santriData.pendaftaran.namaLengkap}
+        santriUsername={session?.user?.name || santriData.pendaftaran.username}
         durationInfo={durationInfo}
         availablePeriodes={availablePeriodes}
         hasAnyOpenPendaftaran={openPendaftaranPeriodes.length > 0}

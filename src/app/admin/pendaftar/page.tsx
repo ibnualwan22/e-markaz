@@ -75,7 +75,7 @@ export default function DataPendaftar() {
           <p>Total Tagihan: <b class="text-green-400">Rp ${item.totalBiaya.toLocaleString("id-ID")}</b> (kode unik +${item.kodeUnik})</p>
           ${item.buktiTransferUrl
             ? `<div class="mt-3"><p class="text-xs text-gray-400 mb-2">Bukti Transfer:</p><img src="${item.buktiTransferUrl}" alt="Bukti Transfer" class="max-h-56 mx-auto rounded-lg border border-gray-600" /></div>`
-            : `<p class="text-xs text-yellow-400 mt-2">⚠️ Tidak ada foto bukti transfer (data lama).</p>`}
+            : `<p class="text-xs text-yellow-400 mt-2">⚠️ Pendaftar belum mengunggah foto bukti transfer.</p>`}
         </div>
       `,
       icon: "question",
@@ -146,7 +146,7 @@ export default function DataPendaftar() {
           <p><span class="text-gray-400 font-semibold w-1/3 inline-block align-top">Alamat:</span> <span class="inline-block w-2/3">${item.detailAlamat}</span></p>
           ${item.buktiTransferUrl
             ? `<hr class="border-gray-700 my-2" /><p class="text-gray-400 font-semibold mb-1">Bukti Transfer:</p><a href="${item.buktiTransferUrl}" target="_blank" rel="noopener noreferrer"><img src="${item.buktiTransferUrl}" class="max-h-64 rounded-lg border border-gray-600 mx-auto" /></a>`
-            : `<p class="text-xs text-yellow-400 mt-2">⚠️ Tidak ada foto bukti transfer (data lama).</p>`}
+            : `<p class="text-xs text-yellow-400 mt-2">⚠️ Pendaftar belum mengunggah foto bukti transfer.</p>`}
         </div>
       `,
       showConfirmButton: true,
@@ -283,7 +283,9 @@ export default function DataPendaftar() {
                       <FaReceipt /> Lihat Bukti
                     </button>
                   ) : (
-                    <span className="text-xs text-gray-500">Belum ada</span>
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Belum upload
+                    </span>
                   )}
                 </td>
                 <td>
